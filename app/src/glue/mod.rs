@@ -9,6 +9,7 @@ use crate::state::AppStateRc;
 pub mod archive;
 pub mod clipboard;
 pub mod default_app;
+pub mod desktop;
 pub mod file_ops;
 pub mod mtp;
 pub mod navigation;
@@ -78,6 +79,7 @@ pub fn wire_all(app: &MainWindow, rt: &Arc<Runtime>, state: AppStateRc) -> watch
     archive::wire(app, rt, state.clone(), watcher.clone());
     remote::wire(app, rt, state.clone(), watcher.clone());
     default_app::wire(app, rt, state.clone());
+    desktop::install(app, rt, state.clone(), watcher.clone());
     open_with::wire(app, state);
     watcher::wire(app, rt, watcher.clone());
     watcher

@@ -83,8 +83,48 @@ upgrade:
     cargo +nightly -Z unstable-options update --breaking
     cargo update
 
-install *ARGS:
-    cargo install --path app {{ARGS}}
+# Build, install the binary, desktop entry and icons, then register Infinity
+# File Manager as the default file manager. Set PREFIX to change the install
+# location (default: ~/.local).
+install:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    prefix="${PREFIX:-$HOME/.local}"
+    bindir="$prefix/bin"
+    appdir="$prefix/share/applications"
+    icondir="$prefix/share/icons/hicolor"
+
+    cargo build --release --locked --bin infinity-file-manager
+    install -Dm755 target/release/infinity-file-manager "$bindir/infinity-file-manager"
+
+    # Point the desktop entry at this exact binary so it also starts when
+    # ~/.local/bin is not in the graphical session's PATH.
+    exec_path="$bindir/infinity-file-manager"
+    escaped="${exec_path//\\/\\\\}"
+    escaped="${escaped//\"/\\\"}"
+    escaped="${escaped//\`/\\\`}"
+    escaped="${escaped//\$/\\\$}"
+    mkdir -p "$appdir"
+    sed "s|^Exec=infinity-file-manager|Exec=\"$escaped\"|" \
+        data/infinity-file-manager.desktop > "$appdir/infinity-file-manager.desktop"
+    chmod 644 "$appdir/infinity-file-manager.desktop"
+
+    for size in 16 24 32 48 64 128 256 512; do
+        install -Dm644 "data/icons/hicolor/${size}x${size}/apps/infinity-file-manager.png" \
+            "$icondir/${size}x${size}/apps/infinity-file-manager.png"
+    done
+
+    command -v update-desktop-database >/dev/null && update-desktop-database "$appdir" || true
+    command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q -t "$icondir" || true
+
+    just set-default
+
+# Register Infinity File Manager as the default handler for folders and
+# file:// URIs for the current user.
+set-default:
+    xdg-mime default infinity-file-manager.desktop inode/directory
+    xdg-mime default infinity-file-manager.desktop x-scheme-handler/file
+    @echo "Infinity File Manager is now the default file manager."
 
 ## setup
 # init = one-time bootstrap of a fresh checkout; sync = re-sync after pulling.

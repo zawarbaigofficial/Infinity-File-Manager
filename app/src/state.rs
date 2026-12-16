@@ -116,10 +116,14 @@ pub struct AppState {
     /// Selection snapshot taken when a rubber-band drag begins. With Ctrl held,
     /// the band toggles intersected items against this base (Nemo-style XOR).
     pub rubberband_base: HashSet<usize>,
-    /// Path to select + scroll into view once the next listing finishes. Set by
-    /// "open containing folder" (and any reveal-an-item flow); consumed by the
-    /// navigation success path. Cleared whether or not the path was found.
-    pub pending_select: Option<PathBuf>,
+    /// Paths to select + scroll into view once the next listing finishes. Set
+    /// by "open containing folder", CLI arguments and the FileManager1 D-Bus
+    /// service; consumed by the navigation success path. Cleared whether or not
+    /// the paths were found.
+    pub pending_select: Vec<PathBuf>,
+    /// Open the Properties dialog after applying `pending_select` (used by
+    /// FileManager1.ShowItemProperties).
+    pub pending_select_properties: bool,
 
     // ── Search-mode anchor (for shift-click range select on search results).
     // Search results live in a separate model owned by SearchController, but
@@ -174,7 +178,8 @@ impl AppStateRc {
             undo: UndoStack::default(),
             drag_paths: Vec::new(),
             rubberband_base: HashSet::new(),
-            pending_select: None,
+            pending_select: Vec::new(),
+            pending_select_properties: false,
             search_anchor: None,
             search_hit_paths: Vec::new(),
             search_on_right: false,

@@ -3,6 +3,8 @@ other/
 ___*
 *.txt
 *.png
+!Icon/*.png
+!data/icons/**/*.png
 *.jpg
 *.gz
 feature-comparison.md

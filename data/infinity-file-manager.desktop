@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Infinity File Manager
+GenericName=File Manager
+Comment=Fast, simple file manager for Linux
+Exec=infinity-file-manager %U
+Icon=infinity-file-manager
+Terminal=false
+StartupNotify=true
+Categories=System;FileTools;FileManager;
+MimeType=inode/directory;x-scheme-handler/file;
+Keywords=file;manager;folder;files;browser;

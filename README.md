@@ -22,7 +22,29 @@ The design was heavily inspired by [Nemo](https://github.com/linuxmint/nemo), wh
 - Search, properties (with deep directory size counting), bulk-open confirmation
 - Bookmarks, monochrome/colored icon sets, dark and light themes (dark by default)
 - Custom app icon (`Icon/icon.png`) used for the window and taskbar
+- Default file manager integration - desktop entry, hicolor icons, folder and `file://` URI handling, and the `org.freedesktop.FileManager1` D-Bus service (`ShowFolders`, `ShowItems`, `ShowItemProperties`)
 - **No automatic folder watching by default** - this is intentional: it keeps the app lean and fast even in directories with thousands of files. An opt-in filesystem watcher exists as an experimental setting.
+
+## Install as the default file manager
+
+```bash
+just install
+```
+
+This command does four things:
+
+1. Builds the release binary and installs it to `~/.local/bin` (set `PREFIX=/usr/local` for a system-wide install).
+2. Installs the desktop entry `infinity-file-manager.desktop`.
+3. Installs the app icons for the standard icon sizes.
+4. Registers Infinity File Manager as the default handler for folders (`inode/directory`) and `file://` URIs (`x-scheme-handler/file`) with `xdg-mime`.
+
+To register the default handler again without reinstalling, run:
+
+```bash
+just set-default
+```
+
+After that, clicking a folder in your desktop, opening a folder from another app, or using "Open containing folder" in a browser uses Infinity File Manager. Other apps can also call the standard `org.freedesktop.FileManager1` D-Bus service (`ShowFolders`, `ShowItems`, `ShowItemProperties`).
 
 ## Build & run
 
@@ -37,6 +59,17 @@ Or with `just`:
 just run     # debug
 just runr    # release
 ```
+
+### Command line
+
+```bash
+infinity-file-manager [PATH|URI]...
+infinity-file-manager ~/Downloads          # open a folder
+infinity-file-manager ~/Downloads/a.txt    # open the folder and select the file
+infinity-file-manager --help
+```
+
+Local paths and `file://` URIs are supported. If you pass several files from the same folder, all of them are selected.
 
 ### Prebuilt Linux binary (GitHub Actions)
 

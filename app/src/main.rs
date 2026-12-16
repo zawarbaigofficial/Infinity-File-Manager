@@ -6,6 +6,7 @@ mod bookmarks;
 mod format_util;
 mod fs_atomic;
 mod glue;
+mod launch;
 mod logging;
 mod settings;
 mod state;
@@ -21,6 +22,18 @@ use tracing::{error, info};
 slint::include_modules!();
 
 fn main() -> Result<()> {
+    let launch_plan = match launch::parse_args(std::env::args_os().skip(1)) {
+        launch::CliAction::Help => {
+            println!("{}", launch::help_text());
+            return Ok(());
+        }
+        launch::CliAction::Version => {
+            println!("infinity-file-manager {}", env!("CARGO_PKG_VERSION"));
+            return Ok(());
+        }
+        launch::CliAction::Run(plan) => plan,
+    };
+
     logging::init();
     let _panic_guard = logging::install_panic_hook();
 
@@ -68,16 +81,11 @@ fn main() -> Result<()> {
     install_view_mode_cycle(&app);
     install_settings_autosave(&app);
 
-    // Optional positional argument: starting directory.
-    let initial = std::env::args()
-        .nth(1)
-        .map(std::path::PathBuf::from)
-        .filter(|p| p.is_dir())
-        // Resolve relative args like "." into an absolute path so the breadcrumb isn't blank/"/".
-        .and_then(|p| p.canonicalize().ok())
-        .unwrap_or_else(|| dirs::home_dir().unwrap_or_else(|| std::path::PathBuf::from("/")));
-    info!(start_dir = %initial.display(), "initial navigation");
-    glue::navigation::navigate_to(&app, &rt, app_state, watcher, infinity_file_manager_core::Location::Local(initial));
+    // Positional args: folder to open, or files to reveal in their folder.
+    // No args falls back to the home folder.
+    let plan = launch_plan.unwrap_or_else(launch::home_plan);
+    info!(start_dir = %plan.directory.display(), "initial navigation");
+    glue::navigation::apply_reveal_plan(&app, &rt, app_state, watcher, plan);
 
     // Logs any event-loop stall (e.g. a heavy gallery render) with its duration.
     ui_watchdog::install();

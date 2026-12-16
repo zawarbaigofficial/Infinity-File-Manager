@@ -264,7 +264,7 @@ pub fn wire(app: &MainWindow, rt: &Arc<Runtime>, state: AppStateRc, watcher: Wat
             };
             info!(parent = %parent.display(), "open-containing folder");
             // Highlight + scroll to the item once the parent's listing arrives.
-            state.borrow_mut().pending_select = Some(hit_path);
+            state.borrow_mut().pending_select = vec![hit_path];
             // navigate_to closes search and pushes onto history.
             navigate_to(&app, &rt, state.clone(), watcher.clone(), Location::Local(parent));
         });
@@ -305,6 +305,35 @@ pub fn wire(app: &MainWindow, rt: &Arc<Runtime>, state: AppStateRc, watcher: Wat
             let cur = app.global::<Settings>().get_dark_theme();
             app.global::<Settings>().set_dark_theme(!cur);
         });
+    }
+}
+
+/// Show a folder and optionally select items inside it. Used by the initial
+/// launch (CLI args/URIs) and the `org.freedesktop.FileManager1` D-Bus service.
+/// If the folder is already open, re-list it so the requested items can be
+/// selected (`navigate_to` skips the listing in that case).
+pub fn apply_reveal_plan(
+    app: &MainWindow,
+    rt: &Arc<Runtime>,
+    state: AppStateRc,
+    watcher: WatcherHandle,
+    plan: crate::launch::RevealPlan,
+) {
+    let directory = plan.directory;
+    {
+        let mut s = state.borrow_mut();
+        s.pending_select = plan.select;
+        s.pending_select_properties = plan.show_properties;
+    }
+    let already_there = matches!(
+        state.borrow().current.as_ref(),
+        Some(Location::Local(p)) if p == &directory
+    );
+    let target = Location::Local(directory);
+    if already_there {
+        navigate_internal_refresh(app, rt, state, watcher, target);
+    } else {
+        navigate_to(app, rt, state, watcher, target);
     }
 }
 
@@ -624,34 +653,45 @@ pub fn rebuild_rows(
     });
 }
 
-/// Consume `pending_select`: if a path was queued (e.g. by "open containing
-/// folder"), find its row in the freshly built listing, select it, and scroll
-/// it into view. No-op when nothing is queued or the path isn't in this folder.
+/// Consume `pending_select`: select every wanted path found in the freshly
+/// built listing, scroll the first match into view, and optionally open the
+/// Properties dialog. No-op when nothing is queued or no path is in this folder.
 fn apply_pending_select(app: &MainWindow, state: &AppStateRc) {
-    let Some(want) = state.borrow_mut().pending_select.take() else {
+    let wants = std::mem::take(&mut state.borrow_mut().pending_select);
+    let show_properties = std::mem::take(&mut state.borrow_mut().pending_select_properties);
+    if wants.is_empty() {
         return;
-    };
-    let idx = {
+    }
+    let indices: Vec<usize> = {
         let s = state.borrow();
-        s.entries.iter().position(|e| e.path == want)
+        s.entries
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| wants.contains(&e.path))
+            .map(|(i, _)| i)
+            .collect()
     };
-    let Some(idx) = idx else {
+    if indices.is_empty() {
         return;
-    };
+    }
     {
         let mut s = state.borrow_mut();
-        s.selected.clear();
-        s.selected.insert(idx);
-        s.anchor = Some(idx);
+        s.selected = indices.iter().copied().collect();
+        s.anchor = Some(indices[0]);
     }
     let model = state.borrow().rows_model.clone();
-    if let Some(mut row) = model.row_data(idx) {
-        row.selected = true;
-        model.set_row_data(idx, row);
+    for &idx in &indices {
+        if let Some(mut row) = model.row_data(idx) {
+            row.selected = true;
+            model.set_row_data(idx, row);
+        }
     }
-    app.global::<SlintAppState>().set_scroll_to_row(idx as i32);
-    app.set_selected_count(1);
+    app.global::<SlintAppState>().set_scroll_to_row(indices[0] as i32);
+    app.set_selected_count(indices.len() as i32);
     crate::glue::selection::push_selection_summary(app, state);
+    if show_properties {
+        app.global::<Callabler>().invoke_request_properties();
+    }
 }
 
 /// Asynchronously list `target` and populate the INACTIVE split pane directly,
