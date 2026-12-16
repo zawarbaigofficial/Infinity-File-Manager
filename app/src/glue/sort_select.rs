@@ -1,6 +1,6 @@
 use std::cmp::Ordering;
 
-use mykrut_core::FileEntry;
+use infinity_file_manager_core::FileEntry;
 use slint::ComponentHandle;
 
 use crate::state::AppStateRc;
@@ -65,7 +65,7 @@ fn natural_cmp(a: &str, b: &str) -> Ordering {
 mod tests {
     use std::time::SystemTime;
 
-    use mykrut_core::{FileEntry, FileType, Permissions};
+    use infinity_file_manager_core::{FileEntry, FileType, Permissions};
 
     use super::*;
 

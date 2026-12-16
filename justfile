@@ -14,13 +14,13 @@ fixn:
     cargo fmt
 
 run *ARGS:
-    RUST_LOG="${RUST_LOG:-info,mykrut_app=debug,mykrut_core=debug}" cargo run --bin mykrut -- {{ARGS}}
+    RUST_LOG="${RUST_LOG:-info,infinity_file_manager=debug,infinity_file_manager_core=debug}" cargo run --bin infinity-file-manager -- {{ARGS}}
 
 runr *ARGS:
-    RUST_LOG="${RUST_LOG:-info,mykrut_app=debug,mykrut_core=debug}" cargo run --release --bin mykrut -- {{ARGS}}
+    RUST_LOG="${RUST_LOG:-info,infinity_file_manager=debug,infinity_file_manager_core=debug}" cargo run --release --bin infinity-file-manager -- {{ARGS}}
 
 run-trace *ARGS:
-    RUST_LOG="trace,wgpu_core=info,wgpu_hal=info,naga=info,winit=info" cargo run --bin mykrut -- {{ARGS}}
+    RUST_LOG="trace,wgpu_core=info,wgpu_hal=info,naga=info,winit=info" cargo run --bin infinity-file-manager -- {{ARGS}}
 
 build:
     cargo build
@@ -52,10 +52,10 @@ clean:
     cargo clean
 
 tree:
-    @cargo tree -e normal | grep -oE '[a-z0-9_-]+-sys v[0-9.]+' | sort -u > /tmp/mykrut-sys-list.txt; \
+    @cargo tree -e normal | grep -oE '[a-z0-9_-]+-sys v[0-9.]+' | sort -u > /tmp/infinity-file-manager-sys-list.txt; \
     ALLOWED='libc libdbus-sys inotify-sys dirs-sys wayland-sys yeslogic-fontconfig-sys linux-raw-sys errno-sys mio-sys'; \
-    UNEXPECTED=$(grep -vE "^($(echo $ALLOWED | tr ' ' '|'))" /tmp/mykrut-sys-list.txt | grep -v '^libc') ; \
-    if [ -z "$UNEXPECTED" ]; then echo "OK: only kernel/Slint-stack *-sys present"; cat /tmp/mykrut-sys-list.txt; \
+    UNEXPECTED=$(grep -vE "^($(echo $ALLOWED | tr ' ' '|'))" /tmp/infinity-file-manager-sys-list.txt | grep -v '^libc') ; \
+    if [ -z "$UNEXPECTED" ]; then echo "OK: only kernel/Slint-stack *-sys present"; cat /tmp/infinity-file-manager-sys-list.txt; \
     else echo "UNEXPECTED *-sys (review!):"; echo "$UNEXPECTED"; exit 1; fi
 
 deps:
@@ -75,7 +75,7 @@ binaries:
     rm -rf binaries || true
     mkdir binaries
     cargo zigbuild --release --target x86_64-unknown-linux-gnu.2.28
-    cp target/x86_64-unknown-linux-gnu/release/mykrut binaries/linux_mykrut
+    cp target/x86_64-unknown-linux-gnu/release/infinity-file-manager binaries/linux_infinity-file-manager
 
 ## dependencies / install
 
@@ -104,12 +104,12 @@ setup_sanitizer:
 ## debugging / sanitizers
 # Valgrind (requires valgrind installed)
 runv *ARGS:
-    cargo build --bin mykrut --profile rdebug
-    valgrind --leak-check=full --show-leak-kinds=definite --track-origins=yes target/rdebug/mykrut {{ARGS}}
+    cargo build --bin infinity-file-manager --profile rdebug
+    valgrind --leak-check=full --show-leak-kinds=definite --track-origins=yes target/rdebug/infinity-file-manager {{ARGS}}
 
 # AddressSanitizer (requires nightly + rust-src + llvm-tools-preview; see setup_sanitizer)
 runs *ARGS:
-    ASAN_OPTIONS="symbolize=1:detect_leaks=0" RUST_BACKTRACE=1 ASAN_SYMBOLIZER_PATH=$(which llvm-symbolizer) RUSTFLAGS="-Zsanitizer=address" cargo +nightly run --target x86_64-unknown-linux-gnu --bin mykrut {{ARGS}}
+    ASAN_OPTIONS="symbolize=1:detect_leaks=0" RUST_BACKTRACE=1 ASAN_SYMBOLIZER_PATH=$(which llvm-symbolizer) RUSTFLAGS="-Zsanitizer=address" cargo +nightly run --target x86_64-unknown-linux-gnu --bin infinity-file-manager {{ARGS}}
 
 ## profiling
 # perf permissions (one-time):
@@ -117,16 +117,16 @@ runs *ARGS:
 
 # just samply
 samply *ARGS:
-    cargo build --bin mykrut --profile rdebug
-    samply record target/rdebug/mykrut {{ARGS}}
+    cargo build --bin infinity-file-manager --profile rdebug
+    samply record target/rdebug/infinity-file-manager {{ARGS}}
 
 # just heaptrack; heaptrack_gui "$(ls -t heaptrack.* 2>/dev/null | head -n1)"
 heaptrack *ARGS:
-    cargo build --bin mykrut --profile rdebug
-    heaptrack target/rdebug/mykrut {{ARGS}}
+    cargo build --bin infinity-file-manager --profile rdebug
+    heaptrack target/rdebug/infinity-file-manager {{ARGS}}
 
 # just hotspot; hotspot perf.data
 hotspot *ARGS:
-    cargo build --bin mykrut --profile rdebug
-    perf record -o perf.data --call-graph dwarf,8192 --aio -z --sample-cpu target/rdebug/mykrut {{ARGS}}
+    cargo build --bin infinity-file-manager --profile rdebug
+    perf record -o perf.data --call-graph dwarf,8192 --aio -z --sample-cpu target/rdebug/infinity-file-manager {{ARGS}}
     hotspot

@@ -16,7 +16,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use mykrut_core::Location;
+use infinity_file_manager_core::Location;
 use slint::ComponentHandle;
 use tokio::runtime::Runtime;
 use tracing::{info, info_span, warn};
@@ -128,7 +128,7 @@ fn perform(op: &UndoOp, is_undo: bool) -> bool {
         UndoOp::Create { path, is_dir } => {
             if is_undo {
                 // Send the just-created item to the trash (recoverable).
-                match mykrut_core::move_to_trash(std::slice::from_ref(path)) {
+                match infinity_file_manager_core::move_to_trash(std::slice::from_ref(path)) {
                     Ok(_) => {
                         info!(path = %path.display(), "undo create → trashed");
                         true
@@ -147,14 +147,14 @@ fn perform(op: &UndoOp, is_undo: bool) -> bool {
                 // Restore each item from the trash back to its original path.
                 let mut all_ok = true;
                 for orig in originals {
-                    if let Err(err) = mykrut_core::trash_io::restore_by_original(orig) {
+                    if let Err(err) = infinity_file_manager_core::trash_io::restore_by_original(orig) {
                         warn!(?err, path = %orig.display(), "undo trash (restore) failed");
                         all_ok = false;
                     }
                 }
                 all_ok
             } else {
-                match mykrut_core::move_to_trash(originals) {
+                match infinity_file_manager_core::move_to_trash(originals) {
                     Ok(_) => true,
                     Err(err) => {
                         warn!(?err, "redo trash failed");
@@ -170,7 +170,7 @@ fn perform(op: &UndoOp, is_undo: bool) -> bool {
                 if present.is_empty() {
                     return true;
                 }
-                match mykrut_core::move_to_trash(&present) {
+                match infinity_file_manager_core::move_to_trash(&present) {
                     Ok(_) => true,
                     Err(err) => {
                         warn!(?err, "undo copy (trash) failed");
@@ -181,7 +181,7 @@ fn perform(op: &UndoOp, is_undo: bool) -> bool {
                 // Redo: bring the trashed copies back to where they were.
                 let mut all_ok = true;
                 for d in dests {
-                    if let Err(err) = mykrut_core::trash_io::restore_by_original(d) {
+                    if let Err(err) = infinity_file_manager_core::trash_io::restore_by_original(d) {
                         warn!(?err, path = %d.display(), "redo copy (restore) failed");
                         all_ok = false;
                     }

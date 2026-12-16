@@ -69,7 +69,7 @@ struct CustomStore {
 }
 
 fn custom_store_path() -> Option<PathBuf> {
-    Some(dirs::config_dir()?.join("mykrut").join("data").join("custom_apps.toml"))
+    Some(dirs::config_dir()?.join("infinity-file-manager").join("data").join("custom_apps.toml"))
 }
 
 fn load_custom() -> Vec<CustomApp> {

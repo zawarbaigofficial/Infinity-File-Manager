@@ -77,7 +77,7 @@ fn main() -> Result<()> {
         .and_then(|p| p.canonicalize().ok())
         .unwrap_or_else(|| dirs::home_dir().unwrap_or_else(|| std::path::PathBuf::from("/")));
     info!(start_dir = %initial.display(), "initial navigation");
-    glue::navigation::navigate_to(&app, &rt, app_state, watcher, mykrut_core::Location::Local(initial));
+    glue::navigation::navigate_to(&app, &rt, app_state, watcher, infinity_file_manager_core::Location::Local(initial));
 
     // Logs any event-loop stall (e.g. a heavy gallery render) with its duration.
     ui_watchdog::install();

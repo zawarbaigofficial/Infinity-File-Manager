@@ -208,11 +208,11 @@ pub fn on_navigated(
     rt: &tokio::runtime::Runtime,
     watcher: &WatcherHandle,
     weak: Weak<MainWindow>,
-    target: &mykrut_core::Location,
+    target: &infinity_file_manager_core::Location,
 ) {
     let path = match target {
-        mykrut_core::Location::Local(p) => p.clone(),
-        mykrut_core::Location::Trash => return,
+        infinity_file_manager_core::Location::Local(p) => p.clone(),
+        infinity_file_manager_core::Location::Trash => return,
     };
     let w = watcher.clone();
     rt.spawn(async move {

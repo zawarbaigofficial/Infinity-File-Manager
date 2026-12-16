@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use mykrut_core::Location;
+use infinity_file_manager_core::Location;
 use slint::{ComponentHandle, Model};
 use tokio::runtime::Runtime;
 use tracing::{error, info, info_span, warn};
@@ -51,7 +51,7 @@ fn wire_bulk_rename(app: &MainWindow, rt: &Arc<Runtime>, state: AppStateRc, watc
                 return;
             }
             let originals: Vec<String> = originals_with_paths.iter().map(|(_, n)| n.clone()).collect();
-            let new_names = mykrut_core::bulk_rename::render_batch(&pattern, &originals);
+            let new_names = infinity_file_manager_core::bulk_rename::render_batch(&pattern, &originals);
 
             let span = info_span!("bulk_rename", count = originals.len(), pattern = %pattern);
             let _g = span.enter();
@@ -74,7 +74,7 @@ fn wire_bulk_rename(app: &MainWindow, rt: &Arc<Runtime>, state: AppStateRc, watc
                         let mut ok = 0u32;
                         let mut fail = 0u32;
                         for (src, new_name) in pairs {
-                            match mykrut_core::rename_in_place(&src, &new_name).await {
+                            match infinity_file_manager_core::rename_in_place(&src, &new_name).await {
                                 Ok(_) => ok += 1,
                                 Err(err) => {
                                     tracing::warn!(?err, path = %src.display(), new = %new_name, "rename failed");
@@ -118,7 +118,7 @@ fn publish_bulk_rename_preview(app: &MainWindow, state: &AppStateRc, pattern: &s
     };
 
     let names: Vec<String> = originals.iter().map(|(_, n)| n.clone()).collect();
-    let new_names = mykrut_core::bulk_rename::render_batch(pattern, &names);
+    let new_names = infinity_file_manager_core::bulk_rename::render_batch(pattern, &names);
 
     // Build conflict set:
     //   1. Empty / invalid (validate_name fails)
@@ -131,7 +131,7 @@ fn publish_bulk_rename_preview(app: &MainWindow, state: &AppStateRc, pattern: &s
     let mut rows: Vec<BulkRenameRow> = Vec::with_capacity(originals.len());
     for (i, (orig, new)) in names.iter().zip(new_names.iter()).enumerate() {
         let mut conflict = false;
-        if mykrut_core::validate_name(new).is_err() {
+        if infinity_file_manager_core::validate_name(new).is_err() {
             conflict = true;
         } else if let Some(prev) = seen.insert(new.as_str(), i) {
             conflict = true;
@@ -188,7 +188,7 @@ fn wire_restore(app: &MainWindow, rt: &Arc<Runtime>, state: AppStateRc, watcher:
                     let mut restored = 0u32;
                     let mut failed = 0u32;
                     for p in &paths {
-                        match mykrut_core::trash_io::restore(p) {
+                        match infinity_file_manager_core::trash_io::restore(p) {
                             Ok(_) => restored += 1,
                             Err(err) => {
                                 tracing::warn!(?err, path = %p.display(), "restore failed");
@@ -218,7 +218,7 @@ fn wire_new_file(app: &MainWindow, rt: &Arc<Runtime>, state: AppStateRc, watcher
             let Some(parent) = current_dir(&state) else {
                 return;
             };
-            let initial = mykrut_core::unique_destination(&parent, "untitled.txt")
+            let initial = infinity_file_manager_core::unique_destination(&parent, "untitled.txt")
                 .file_name()
                 .map_or_else(|| "untitled.txt".to_string(), |n| n.to_string_lossy().into_owned());
             let ds = app.global::<DialogState>();
@@ -249,12 +249,12 @@ fn wire_new_file(app: &MainWindow, rt: &Arc<Runtime>, state: AppStateRc, watcher
             let _ = slint::spawn_local(async move {
                 let res = rt_inner
                     .spawn(async move {
-                        if let Err(e) = mykrut_core::validate_name(&name) {
+                        if let Err(e) = infinity_file_manager_core::validate_name(&name) {
                             return Err(std::io::Error::other(e.to_string()));
                         }
                         // Re-resolve uniqueness in case anything raced between the
                         // popup opening and the user clicking Create.
-                        let path = mykrut_core::unique_destination(&parent, &name);
+                        let path = infinity_file_manager_core::unique_destination(&parent, &name);
                         tokio::fs::File::create(&path).await.map(|_| path)
                     })
                     .await
@@ -306,7 +306,7 @@ fn wire_new_folder(app: &MainWindow, rt: &Arc<Runtime>, state: AppStateRc, watch
 
             let _ = slint::spawn_local(async move {
                 let res = rt_inner
-                    .spawn(async move { mykrut_core::create_directory(&parent, &name).await })
+                    .spawn(async move { infinity_file_manager_core::create_directory(&parent, &name).await })
                     .await
                     .expect("create_directory task panicked");
                 match res {
@@ -418,7 +418,7 @@ fn wire_trash(app: &MainWindow, rt: &Arc<Runtime>, state: AppStateRc, _watcher: 
         let _ = slint::spawn_local(async move {
             let res = rt_inner
                 .spawn(async move {
-                    tokio::task::spawn_blocking(move || mykrut_core::move_to_trash(&paths))
+                    tokio::task::spawn_blocking(move || infinity_file_manager_core::move_to_trash(&paths))
                         .await
                         .expect("blocking task panicked")
                 })
@@ -473,7 +473,7 @@ fn wire_empty_trash(app: &MainWindow, rt: &Arc<Runtime>, state: AppStateRc, watc
             let _ = slint::spawn_local(async move {
                 let res = rt_inner
                     .spawn(async move {
-                        tokio::task::spawn_blocking(mykrut_core::trash_io::empty_trash)
+                        tokio::task::spawn_blocking(infinity_file_manager_core::trash_io::empty_trash)
                             .await
                             .expect("blocking task panicked")
                     })
@@ -527,7 +527,7 @@ fn wire_delete(app: &MainWindow, rt: &Arc<Runtime>, state: AppStateRc, _watcher:
 
             let _ = slint::spawn_local(async move {
                 let res = rt_inner
-                    .spawn(async move { mykrut_core::delete_permanently(paths).await })
+                    .spawn(async move { infinity_file_manager_core::delete_permanently(paths).await })
                     .await
                     .expect("tokio task panicked");
                 match res {
@@ -604,7 +604,7 @@ fn wire_rename(app: &MainWindow, rt: &Arc<Runtime>, state: AppStateRc, watcher: 
 
             let _ = slint::spawn_local(async move {
                 let res = rt_inner
-                    .spawn(async move { mykrut_core::rename_in_place(&src, &new_name).await })
+                    .spawn(async move { infinity_file_manager_core::rename_in_place(&src, &new_name).await })
                     .await
                     .expect("tokio task panicked");
                 match res {

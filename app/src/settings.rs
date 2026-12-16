@@ -1,6 +1,6 @@
 //! Persisted user settings (theme, view mode, hidden toggle, sort).
 //!
-//! Lives at `$XDG_CONFIG_HOME/fm/data/settings.toml`. Missing / malformed file
+//! Lives at `$XDG_CONFIG_HOME/infinity-file-manager/data/settings.toml`. Missing / malformed file
 //! is treated as "use defaults" — we never panic on user data.
 
 use std::path::PathBuf;
@@ -104,7 +104,7 @@ impl Default for PersistedSettings {
 }
 
 fn settings_path() -> Option<PathBuf> {
-    let dir = dirs::config_dir()?.join("mykrut").join("data");
+    let dir = dirs::config_dir()?.join("infinity-file-manager").join("data");
     Some(dir.join("settings.toml"))
 }
 

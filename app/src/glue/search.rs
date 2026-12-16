@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
-use mykrut_core::{CancelFlag, FileEntry, FileType, Location, icon_for_entry};
+use infinity_file_manager_core::{CancelFlag, FileEntry, FileType, Location, icon_for_entry};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use tracing::{debug, info, info_span};
 

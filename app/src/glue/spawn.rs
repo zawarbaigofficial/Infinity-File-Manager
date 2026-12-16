@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 
-use mykrut_core::Location;
+use infinity_file_manager_core::Location;
 use slint::ComponentHandle;
 use tokio::runtime::Runtime;
 use tracing::{error, info, info_span, warn};

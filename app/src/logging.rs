@@ -7,7 +7,7 @@ use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
 /// Log targets that belong to us. Everything else is a third-party crate.
-const OWN_CRATES: &[&str] = &["mykrut", "mykrut_core"];
+const OWN_CRATES: &[&str] = &["infinity_file_manager", "infinity_file_manager_core"];
 
 pub fn init() {
     static ONCE: Once = Once::new();

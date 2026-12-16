@@ -1,4 +1,4 @@
-# mykrut
+# Infinity File Manager
 
 A fast, modern file manager for Linux, built with Rust and Slint.
 
@@ -18,14 +18,14 @@ The design was heavily inspired by [Nemo](https://github.com/linuxmint/nemo), wh
 - File operations - copy, move, delete/trash, rename, bulk rename with template patterns
 - Archives - compress and extract common formats
 - Search, properties (with deep directory size counting), bulk-open confirmation
-- Bookmarks, monochrome/colored icon sets, dark mode
+- Bookmarks, monochrome/colored icon sets, dark and light themes (dark by default)
 - **No automatic folder watching by default** - this is intentional: it keeps the app lean and fast even in directories with thousands of files. An opt-in filesystem watcher exists as an experimental setting.
 
 ## Build & run
 
 ```bash
 cargo build --release
-# binary: target/release/mykrut
+# binary: target/release/infinity-file-manager
 ```
 
 Or with `just`:
@@ -42,7 +42,7 @@ Requires [cargo-zigbuild](https://github.com/rust-cross/cargo-zigbuild) and a Ru
 ```bash
 cargo install cargo-zigbuild
 rustup target add x86_64-unknown-linux-gnu
-just binaries   # output: binaries/linux_mykrut
+just binaries   # output: binaries/linux_infinity-file-manager
 ```
 
 ## License

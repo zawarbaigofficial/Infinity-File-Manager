@@ -1,5 +1,5 @@
 [package]
-name = "mykrut-core"
+name = "infinity-file-manager-core"
 edition.workspace = true
 rust-version.workspace = true
 version.workspace = true

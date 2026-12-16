@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::sync::Arc;
 use std::time::Instant;
 
-use mykrut_core::{FileEntry, LocalFs, Location, disk_space, icon_for_entry};
+use infinity_file_manager_core::{FileEntry, LocalFs, Location, disk_space, icon_for_entry};
 use slint::{ComponentHandle, Model, SharedString};
 use tokio::runtime::Runtime;
 use tracing::{Instrument, debug, error, info, info_span, warn};
@@ -212,7 +212,7 @@ pub fn wire(app: &MainWindow, rt: &Arc<Runtime>, state: AppStateRc, watcher: Wat
                 return;
             }
             // Normal mode.
-            let entries: Vec<mykrut_core::FileEntry> = {
+            let entries: Vec<infinity_file_manager_core::FileEntry> = {
                 let s = state.borrow();
                 let mut idxs: Vec<usize> = s.selected.iter().copied().collect();
                 idxs.sort_unstable();
@@ -370,7 +370,7 @@ pub fn navigate_internal_refresh(
 pub(crate) fn location_is_trash(target: &Location) -> bool {
     match target {
         Location::Trash => true,
-        Location::Local(p) => mykrut_core::trash_io::is_in_trash(p),
+        Location::Local(p) => infinity_file_manager_core::trash_io::is_in_trash(p),
     }
 }
 
@@ -938,11 +938,11 @@ fn show_nav_error(app: &MainWindow, message: &str) {
 
 /// Nemo-style summary popup for items a copy/move could not process. Reuses the
 /// generic message dialog with a custom title.
-pub fn show_operation_error(app: &MainWindow, op: mykrut_core::Op, errors: &[mykrut_core::CopyError]) {
+pub fn show_operation_error(app: &MainWindow, op: infinity_file_manager_core::Op, errors: &[infinity_file_manager_core::CopyError]) {
     const MAX_SHOWN: usize = 12;
     let verb = match op {
-        mykrut_core::Op::Copy => "copied",
-        mykrut_core::Op::Move => "moved",
+        infinity_file_manager_core::Op::Copy => "copied",
+        infinity_file_manager_core::Op::Move => "moved",
     };
     let title = format!("{} item(s) could not be {}", errors.len(), verb);
     let mut body = String::new();

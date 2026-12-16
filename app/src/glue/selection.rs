@@ -348,7 +348,7 @@ const FOLDER_STAT_CAP: usize = 50;
 /// * single folder: `src selected (containing 12 direct items)`
 /// * many files:    `3 files selected (5.1 MB)`
 /// * mixed:         `2 folders selected (containing 30 direct items), 3 files (5.1 MB)`
-fn selection_summary(entries: &[mykrut_core::FileEntry], selected: &HashSet<usize>) -> String {
+fn selection_summary(entries: &[infinity_file_manager_core::FileEntry], selected: &HashSet<usize>) -> String {
     if selected.is_empty() {
         return String::new();
     }
@@ -473,7 +473,7 @@ fn push_selected_count(app: &MainWindow, state: &AppStateRc) {
         .selected
         .iter()
         .filter_map(|&i| s.entries.get(i))
-        .any(|e| mykrut_core::trash_io::is_in_trash(&e.path));
+        .any(|e| infinity_file_manager_core::trash_io::is_in_trash(&e.path));
     app.set_selection_in_trash(any_in_trash);
     // "Extract here" gating — visible when any selected entry is an archive
     // we know how to drive through 7z.
@@ -499,7 +499,7 @@ fn push_selected_count(app: &MainWindow, state: &AppStateRc) {
 mod tests {
     use std::time::SystemTime;
 
-    use mykrut_core::{FileEntry, FileType, Permissions};
+    use infinity_file_manager_core::{FileEntry, FileType, Permissions};
 
     use super::*;
 

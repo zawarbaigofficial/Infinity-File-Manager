@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use mykrut_core::{FileEntry, Location};
+use infinity_file_manager_core::{FileEntry, Location};
 use slint::VecModel;
 
 use crate::FileRowData;

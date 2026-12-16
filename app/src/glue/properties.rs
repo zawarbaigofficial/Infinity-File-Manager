@@ -9,7 +9,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use mykrut_core::{CancelFlag, DeepCountStats, deep_count};
+use infinity_file_manager_core::{CancelFlag, DeepCountStats, deep_count};
 use slint::{ComponentHandle, ModelRc, VecModel};
 use tokio::runtime::Runtime;
 use tracing::{debug, error, info, info_span};
@@ -35,7 +35,7 @@ pub fn wire(app: &MainWindow, rt: &Arc<Runtime>, state: AppStateRc) {
         let cancel = cancel.clone();
         app.global::<Callabler>().on_request_properties(move || {
             let app = weak.upgrade().expect("MainWindow alive in request-properties");
-            let entries: Vec<mykrut_core::FileEntry> = {
+            let entries: Vec<infinity_file_manager_core::FileEntry> = {
                 let s = state.borrow();
                 let mut idx: Vec<usize> = s.selected.iter().copied().collect();
                 idx.sort_unstable();
@@ -67,7 +67,7 @@ pub fn wire(app: &MainWindow, rt: &Arc<Runtime>, state: AppStateRc) {
             if mode < 0 {
                 return;
             }
-            match mykrut_core::set_permissions(&path, mode as u32) {
+            match infinity_file_manager_core::set_permissions(&path, mode as u32) {
                 Ok(()) => {
                     info!(path = %path.display(), mode, "permissions applied");
                     refresh_perms(&app, &path);
@@ -92,12 +92,12 @@ pub fn wire(app: &MainWindow, rt: &Arc<Runtime>, state: AppStateRc) {
             let Some(cur) = current_dir_state(&state) else {
                 return;
             };
-            let synthetic = mykrut_core::FileEntry {
+            let synthetic = infinity_file_manager_core::FileEntry {
                 path: cur.clone(),
                 display_name: cur
                     .file_name()
                     .map_or_else(|| cur.display().to_string(), |n| n.to_string_lossy().into_owned()),
-                file_type: mykrut_core::FileType::Directory,
+                file_type: infinity_file_manager_core::FileType::Directory,
                 mime: Some("inode/directory".to_string()),
                 size: 0,
                 mtime: std::fs::symlink_metadata(&cur)
@@ -143,12 +143,12 @@ fn refresh_perms(app: &MainWindow, path: &Path) {
 
 fn current_dir_state(state: &AppStateRc) -> Option<PathBuf> {
     match state.borrow().current.clone()? {
-        mykrut_core::Location::Local(p) => Some(p),
-        mykrut_core::Location::Trash => None,
+        infinity_file_manager_core::Location::Local(p) => Some(p),
+        infinity_file_manager_core::Location::Trash => None,
     }
 }
 
-fn open_for(app: &MainWindow, rt: &Arc<Runtime>, cancel: CancelFlag, entry: &mykrut_core::FileEntry) {
+fn open_for(app: &MainWindow, rt: &Arc<Runtime>, cancel: CancelFlag, entry: &infinity_file_manager_core::FileEntry) {
     let path = entry.path.clone();
     let span = info_span!("properties", path = %path.display());
     let _g = span.enter();
@@ -162,7 +162,7 @@ fn open_for(app: &MainWindow, rt: &Arc<Runtime>, cancel: CancelFlag, entry: &myk
     let mut snapshot = snapshot_for(entry, &computing);
     // Type-specific metadata (image dimensions/EXIF, audio tags). Cheap,
     // header-only reads, so done inline.
-    let media = mykrut_core::probe_media(&entry.path, entry.mime.as_deref());
+    let media = infinity_file_manager_core::probe_media(&entry.path, entry.mime.as_deref());
     snapshot.media_kind = media.kind.label().into();
     set_media_rows(app, &media.rows);
     app.set_properties(snapshot);
@@ -233,7 +233,7 @@ fn format_count_text(files: u64, folders: u64) -> String {
 
 /// Multi-selection variant of [`open_for`]. Walks every selected entry,
 /// summing sizes (deep-count for directories) with live progress.
-fn open_for_many(app: &MainWindow, rt: &Arc<Runtime>, cancel: CancelFlag, entries: &[mykrut_core::FileEntry]) {
+fn open_for_many(app: &MainWindow, rt: &Arc<Runtime>, cancel: CancelFlag, entries: &[infinity_file_manager_core::FileEntry]) {
     let tr = app.global::<Translations>();
     let computing = tr.get_props_computing().to_string();
     let count = entries.len();
@@ -348,7 +348,7 @@ fn aggregate_count(
         if is_dir {
             let totals_for_progress = totals.clone();
             let progress_for_dir = progress.clone();
-            let stats = mykrut_core::deep_count(p, cancel, move |partial| {
+            let stats = infinity_file_manager_core::deep_count(p, cancel, move |partial| {
                 // Emit (already-accumulated other paths) + partial of current.
                 let base = *totals_for_progress.lock().unwrap();
                 progress_for_dir(DeepCountStats {
@@ -372,7 +372,7 @@ fn aggregate_count(
     final_stats
 }
 
-fn snapshot_for(entry: &mykrut_core::FileEntry, computing_label: &str) -> PropertiesData {
+fn snapshot_for(entry: &infinity_file_manager_core::FileEntry, computing_label: &str) -> PropertiesData {
     let kind = if entry.is_dir() {
         "Folder".to_string()
     } else {
@@ -446,8 +446,8 @@ fn extended_stat(path: &Path) -> ExtStat {
     ExtStat {
         atime: meta.accessed().unwrap_or(SystemTime::UNIX_EPOCH),
         ctime: meta.created().unwrap_or(SystemTime::UNIX_EPOCH),
-        owner: mykrut_core::uid_map::format_user(meta.uid()),
-        group: mykrut_core::uid_map::format_group(meta.gid()),
+        owner: infinity_file_manager_core::uid_map::format_user(meta.uid()),
+        group: infinity_file_manager_core::uid_map::format_group(meta.gid()),
         mode: meta.permissions().mode(),
     }
 }

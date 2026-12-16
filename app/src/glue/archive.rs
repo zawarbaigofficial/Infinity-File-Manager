@@ -66,7 +66,7 @@ pub fn is_archive_mime(mime: &str) -> bool {
 
 /// An entry is extractable if its name has an archive extension OR its MIME
 /// (possibly content-sniffed) is an archive type.
-pub fn is_archive_entry(e: &mykrut_core::FileEntry) -> bool {
+pub fn is_archive_entry(e: &infinity_file_manager_core::FileEntry) -> bool {
     !e.is_dir() && (is_archive_path(&e.path) || e.mime.as_deref().is_some_and(is_archive_mime))
 }
 
@@ -416,7 +416,7 @@ fn destination_for(archive: &Path) -> PathBuf {
         .file_name()
         .map_or_else(|| "extracted".to_string(), |s| s.to_string_lossy().into_owned());
     let stem = strip_archive_extensions(&name);
-    mykrut_core::unique_destination(&parent, &stem)
+    infinity_file_manager_core::unique_destination(&parent, &stem)
 }
 
 #[expect(
@@ -491,7 +491,7 @@ fn start_compress(
             .spawn(async move {
                 // Pre-scan ourselves for exact file count + total bytes.
                 let srcs: Vec<PathBuf> = names.iter().map(|n| parent.join(n)).collect();
-                let (files_total, bytes_total) = mykrut_core::prescan(&srcs, &cancel);
+                let (files_total, bytes_total) = infinity_file_manager_core::prescan(&srcs, &cancel);
                 push_progress(
                     &weak_cb,
                     compressing.clone(),
@@ -653,7 +653,7 @@ async fn create_archive(
     bytes_total: u64,
     weak: &slint::Weak<MainWindow>,
     op: SharedString,
-    cancel: &mykrut_core::CancelFlag,
+    cancel: &infinity_file_manager_core::CancelFlag,
 ) -> Result<Option<PathBuf>, String> {
     use std::process::Stdio;
     use std::time::Duration;
@@ -666,7 +666,7 @@ async fn create_archive(
         2 => "tar.gz",
         _ => "zip",
     };
-    let out = mykrut_core::unique_destination(parent, &format!("{}.{}", base.trim(), ext));
+    let out = infinity_file_manager_core::unique_destination(parent, &format!("{}.{}", base.trim(), ext));
 
     let mut cmd = if format == 2 {
         let mut c = Command::new("tar");

@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
-use mykrut_core::{CancelFlag, Conflict, Location, Op, PauseFlag, Progress};
+use infinity_file_manager_core::{CancelFlag, Conflict, Location, Op, PauseFlag, Progress};
 use slint::{ComponentHandle, Timer, TimerMode};
 use tokio::runtime::Runtime;
 use tracing::{error, info, info_span, warn};
@@ -224,7 +224,7 @@ fn start_drag(app: &MainWindow, state: &AppStateRc, idx: i32) {
             (
                 vec![this.path.clone()],
                 this.display_name.clone(),
-                mykrut_core::icon_for_entry(this).to_string(),
+                infinity_file_manager_core::icon_for_entry(this).to_string(),
             )
         }
     };
@@ -546,8 +546,8 @@ fn run_transfer(
         let join = rt_inner.spawn_blocking(move || {
             // Resolver runs on the worker thread: ask the UI (and block) on the
             // first conflict, caching the answer if "apply to all" was checked.
-            let mut apply_all: Option<mykrut_core::Conflict> = None;
-            let resolver = move |existing: &std::path::Path| -> mykrut_core::Conflict {
+            let mut apply_all: Option<infinity_file_manager_core::Conflict> = None;
+            let resolver = move |existing: &std::path::Path| -> infinity_file_manager_core::Conflict {
                 if let Some(d) = apply_all {
                     return d;
                 }
@@ -559,10 +559,10 @@ fn run_transfer(
                         }
                         r.decision
                     }
-                    Err(_) => mykrut_core::Conflict::Cancel,
+                    Err(_) => infinity_file_manager_core::Conflict::Cancel,
                 }
             };
-            mykrut_core::run_copy_with(
+            infinity_file_manager_core::run_copy_with(
                 &paths,
                 &dest_dir,
                 op,

@@ -4,7 +4,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use mykrut_core::Location;
+use infinity_file_manager_core::Location;
 use slint::{ComponentHandle, ModelRc, VecModel};
 use tokio::runtime::Runtime;
 use tracing::{debug, info};
@@ -236,7 +236,7 @@ pub fn publish_tabs(app: &MainWindow, state: &AppStateRc) {
 fn build_tab_infos(
     tabs: &[crate::state::TabSnapshot],
     active: usize,
-    live_current: Option<&mykrut_core::Location>,
+    live_current: Option<&infinity_file_manager_core::Location>,
 ) -> Vec<TabInfo> {
     let mut out: Vec<TabInfo> = Vec::with_capacity(tabs.len());
     for (i, t) in tabs.iter().enumerate() {
@@ -249,7 +249,7 @@ fn build_tab_infos(
             crate::state::tab_title(t.current.as_ref())
         };
         let path = match loc {
-            Some(mykrut_core::Location::Local(p)) => p.display().to_string(),
+            Some(infinity_file_manager_core::Location::Local(p)) => p.display().to_string(),
             _ => String::new(),
         };
         out.push(TabInfo {

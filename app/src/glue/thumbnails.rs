@@ -26,14 +26,14 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-use mykrut_core::{ThumbSize, generate_or_fail};
+use infinity_file_manager_core::{ThumbSize, generate_or_fail};
 use slint::{ComponentHandle, Image, Model, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode};
 use tracing::{debug, warn};
 
 use crate::MainWindow;
 use crate::state::AppStateRc;
 
-const APP_NAME: &str = "mykrut";
+const APP_NAME: &str = "infinity-file-manager";
 
 /// Cap on results we drain per UI-pump tick. Each apply is now O(constant)
 /// thanks to off-thread PNG decoding (the worker hands us a ready-to-use
@@ -46,7 +46,7 @@ const TICK_BUDGET: Duration = Duration::from_millis(12);
 
 /// Extensions we'll attempt audio-art extraction on when MIME-guess doesn't
 /// classify the file as `audio/*` (e.g. older systems without a complete
-/// mime database). Mirrors AUDIO_EXT in mykrut_core::thumbnails.
+/// mime database). Mirrors AUDIO_EXT in infinity_file_manager_core::thumbnails.
 const AUDIO_EXT: &[&str] = &[
     "mp3", "flac", "m4a", "m4b", "mp4a", "aac", "ogg", "opus", "wav", "wv", "ape", "aiff", "aif",
 ];
@@ -272,7 +272,7 @@ fn worker_loop(
         if mem_used.load(Ordering::Acquire) >= mem_budget.load(Ordering::Acquire) {
             continue;
         }
-        if mykrut_core::thumbnails::is_marked_failed(&job.src, APP_NAME) {
+        if infinity_file_manager_core::thumbnails::is_marked_failed(&job.src, APP_NAME) {
             continue;
         }
         // Resolution is user-configurable (Settings → Thumbnail size); default

@@ -39,10 +39,10 @@ pub mod watcher;
 /// Only one such operation runs at a time (the progress dialog is modal), so a
 /// single shared flag is enough: the dialog's Cancel button trips it and both
 /// the copy/move worker and the compress worker poll it.
-pub fn transfer_cancel() -> mykrut_core::CancelFlag {
+pub fn transfer_cancel() -> infinity_file_manager_core::CancelFlag {
     use std::sync::OnceLock;
-    static C: OnceLock<mykrut_core::CancelFlag> = OnceLock::new();
-    C.get_or_init(mykrut_core::CancelFlag::new).clone()
+    static C: OnceLock<infinity_file_manager_core::CancelFlag> = OnceLock::new();
+    C.get_or_init(infinity_file_manager_core::CancelFlag::new).clone()
 }
 
 pub fn search_focused(app: &MainWindow, state: &AppStateRc) -> bool {
