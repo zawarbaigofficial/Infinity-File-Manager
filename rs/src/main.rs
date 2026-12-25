@@ -35,6 +35,6 @@ fn main() -> gtk::glib::ExitCode {
     unsafe {
         libc::mallopt(libc::M_ARENA_MAX, 2);
     }
-    gtk::glib::set_prgname(Some("lunar"));
+    gtk::glib::set_prgname(Some("infinity-file-manager"));
     app::run()
 }

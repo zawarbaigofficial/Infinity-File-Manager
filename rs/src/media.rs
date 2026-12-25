@@ -23,7 +23,7 @@ const THUMB_MARKS: usize = 6000;
 const SCRUB_KEEP: usize = 3;
 
 fn cache_dir() -> PathBuf {
-    glib::user_cache_dir().join("lunar")
+    glib::user_cache_dir().join("infinity-file-manager")
 }
 
 fn md5(b: &[u8]) -> String {
@@ -72,8 +72,8 @@ impl Pool {
 }
 
 thread_local! {
-    static POOL: Pool = Pool::new(3, "lunar-media");
-    static SCRUB_POOL: Pool = Pool::new(1, "lunar-scrub");
+    static POOL: Pool = Pool::new(3, "infinity-media");
+    static SCRUB_POOL: Pool = Pool::new(1, "infinity-scrub");
     static LISTENERS: RefCell<Vec<(u64, Rc<dyn Fn()>)>> = RefCell::new(Vec::new());
     static THUMBS: RefCell<Lru<Option<Rc<Pic>>>> = RefCell::new(Lru::new(THUMB_BUDGET, THUMB_MARKS));
     static THUMB_PENDING: RefCell<HashSet<(PathBuf, i64)>> = RefCell::new(HashSet::new());

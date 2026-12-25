@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="217 210 600 600" width="512" height="512">
-  <!-- lunar: a frosted-glass folder, three layers deep -->
+  <!-- Infinity File Manager: a frosted-glass folder, three layers deep -->
   <defs>
     <linearGradient id="back" x1="0" y1="0" x2="0.15" y2="1">
       <stop offset="0" stop-color="#d4dae6"/>

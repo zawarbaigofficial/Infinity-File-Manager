@@ -33,7 +33,7 @@ fn bytes_arg(v: &glib::Variant) -> Option<PathBuf> {
 }
 
 pub fn run() -> glib::ExitCode {
-    let app = gtk::Application::new(Some("org.lunar.Lunar"), gio::ApplicationFlags::HANDLES_OPEN);
+    let app = gtk::Application::new(Some("org.infinityos.FileManager"), gio::ApplicationFlags::HANDLES_OPEN);
     app.add_main_option("service", glib::Char::from(0), glib::OptionFlags::NONE, glib::OptionArg::None, "Run in the background, answering org.freedesktop.FileManager1", None);
     app.add_main_option(
         "pick-folder",

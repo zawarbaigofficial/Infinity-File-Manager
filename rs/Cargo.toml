@@ -1,8 +1,8 @@
 [package]
-name = "lunar"
+name = "infinity-file-manager"
 version = "2.0.0"
 edition = "2021"
-description = "lunar — a file manager for Arch / Hyprland (GTK3 + cairo)"
+description = "Infinity File Manager — the default file manager for Infinity OS (GTK3 + cairo)"
 
 [dependencies]
 gtk = { version = "0.18", features = ["v3_24"] }

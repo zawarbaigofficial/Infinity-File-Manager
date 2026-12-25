@@ -682,7 +682,7 @@ mod tests {
         assert_eq!(f("hyprland.conf"), Some("hyprland"));
         assert_eq!(f("hyprland.lua"), Some("hyprland"));
         assert_eq!(f("hyperfine.conf"), None);
-        assert_eq!(f("lunar-2.0.0-1-x86_64.pkg.tar.zst"), Some("archlinux"));
+        assert_eq!(f("infinity-file-manager-2.0.0-1-x86_64.pkg.tar.zst"), Some("archlinux"));
         assert_eq!(f("index.d.ts"), Some("typescript"));
         assert_eq!(f(".env.local"), None);
         assert_eq!(f("Makefile"), None);

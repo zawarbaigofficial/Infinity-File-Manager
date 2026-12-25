@@ -55,7 +55,7 @@ impl Dialog {
         if let Some(p) = parent {
             d.set_transient_for(Some(p));
         }
-        d.style_context().add_class("lunar-dialog");
+        d.style_context().add_class("infinity-dialog");
         d.set_default_size(width, -1);
         d.set_resizable(false);
         let body = d.content_area();
@@ -764,7 +764,7 @@ fn parent_of(p: &Path) -> PathBuf {
 
 pub fn choose_app(parent: Option<&gtk::Window>, path: &Path) -> Option<(gio::AppInfo, bool)> {
     let dlg = gtk::AppChooserDialog::new(parent, gtk::DialogFlags::MODAL, &gio::File::for_path(path));
-    dlg.style_context().add_class("lunar-dialog");
+    dlg.style_context().add_class("infinity-dialog");
     dlg.set_heading("Open With");
     if let Some(w) = dlg.widget().downcast_ref::<gtk::AppChooserWidget>() {
         w.set_show_all(true);

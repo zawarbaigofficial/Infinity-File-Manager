@@ -797,11 +797,11 @@ impl Win {
 
     pub fn new(app: &gtk::Application, start: (PathBuf, Option<String>), pick: Option<PathBuf>) -> Rc<Win> {
         let window = gtk::Window::new(gtk::WindowType::Toplevel);
-        window.set_title("lunar");
+        window.set_title("Infinity File Manager");
         window.set_application(Some(app));
-        window.style_context().add_class("lunar");
-        let snap = std::env::var("LUNAR_SNAPSHOT").ok().filter(|s| !s.is_empty());
-        let size = std::env::var("LUNAR_SIZE").ok().and_then(|s| {
+        window.style_context().add_class("infinity-file-manager");
+        let snap = std::env::var("INFINITY_SNAPSHOT").ok().filter(|s| !s.is_empty());
+        let size = std::env::var("INFINITY_SIZE").ok().and_then(|s| {
             let (a, b) = s.split_once('x')?;
             Some((a.parse::<i32>().ok()?, b.parse::<i32>().ok()?))
         });
@@ -812,7 +812,7 @@ impl Win {
         }
         window.set_size_request(760, 480);
         let icon = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf()));
-        for dir in icon.iter().flat_map(|d| [d.join("lunar.svg"), d.join("../../../lunar.svg"), d.join("../lunar.svg")]) {
+        for dir in icon.iter().flat_map(|d| [d.join("infinity-file-manager.svg"), d.join("../../../infinity-file-manager.svg"), d.join("../infinity-file-manager.svg")]) {
             if dir.exists() {
                 let _ = window.set_icon_from_file(&dir);
                 break;
@@ -843,13 +843,13 @@ impl Win {
         status.da.set_size_request(-1, STATUS_H as i32);
 
         let loc = gtk::Entry::new();
-        loc.style_context().add_class("lunar-loc");
+        loc.style_context().add_class("infinity-loc");
         loc.set_halign(gtk::Align::Start);
         loc.set_valign(gtk::Align::Start);
         loc.set_no_show_all(true);
         let search = gtk::SearchEntry::new();
         search.set_placeholder_text(Some("Search"));
-        search.style_context().add_class("lunar-search");
+        search.style_context().add_class("infinity-search");
         search.set_halign(gtk::Align::End);
         search.set_valign(gtk::Align::Start);
         search.set_margin_top((TAB_H + (ADDR_H - 34.0) / 2.0) as i32);
@@ -882,11 +882,11 @@ impl Win {
         };
         let caps = [mk_cap(), mk_cap()];
         let hsplit = gtk::Paned::new(gtk::Orientation::Horizontal);
-        hsplit.style_context().add_class("lunar-paned");
-        hsplit.style_context().add_class("lunar-split");
+        hsplit.style_context().add_class("infinity-paned");
+        hsplit.style_context().add_class("infinity-split");
 
         let paned = gtk::Paned::new(gtk::Orientation::Vertical);
-        paned.style_context().add_class("lunar-paned");
+        paned.style_context().add_class("infinity-paned");
 
         let id = NEXT_WIN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let user = model::user_name(model::my_uid());
@@ -1069,7 +1069,7 @@ impl Win {
                 }
             });
             let ww = w.weak();
-            let delay = std::env::var("LUNAR_SNAPSHOT_DELAY").ok().and_then(|d| d.parse().ok()).unwrap_or(2500);
+            let delay = std::env::var("INFINITY_SNAPSHOT_DELAY").ok().and_then(|d| d.parse().ok()).unwrap_or(2500);
             glib::timeout_add_local_once(Duration::from_millis(delay), move || {
                 if let Some(w) = ww.upgrade() {
                     w.snapshot(&path);
@@ -1159,17 +1159,17 @@ impl Win {
 
     fn snapshot_scene(self: &Rc<Self>) {
         let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
-        if let Some(m) = env("LUNAR_SNAPSHOT_MODE").and_then(|m| Mode::from(&m)) {
+        if let Some(m) = env("INFINITY_SNAPSHOT_MODE").and_then(|m| Mode::from(&m)) {
             self.set_mode(m, true);
         }
-        for p in env("LUNAR_SNAPSHOT_TABS").unwrap_or_default().split(':').filter(|p| !p.is_empty()) {
+        for p in env("INFINITY_SNAPSHOT_TABS").unwrap_or_default().split(':').filter(|p| !p.is_empty()) {
             self.open_tab(Some(Path::new(p)), false, None);
         }
         let find = |pat: &str| {
             let s = self.st();
             s.t().view.iter().position(|e| if let Some(x) = pat.strip_prefix('.') { e.ext == x } else if pat == "@video" { e.kind == Kind::Video } else { e.name == pat })
         };
-        match env("LUNAR_SNAPSHOT_SELECT").as_deref() {
+        match env("INFINITY_SNAPSHOT_SELECT").as_deref() {
             Some("*") => self.select_all(),
             Some(pats) => {
                 for (k, pat) in pats.split(',').enumerate() {
@@ -1180,7 +1180,7 @@ impl Win {
             }
             None => {}
         }
-        if let Some(pat) = env("LUNAR_SNAPSHOT_HOVER") {
+        if let Some(pat) = env("INFINITY_SNAPSHOT_HOVER") {
             let ww = self.weak();
             glib::timeout_add_local_once(Duration::from_millis(900), move || {
                 let Some(w) = ww.upgrade() else { return };
@@ -1195,7 +1195,7 @@ impl Win {
                 w.cv().queue_draw();
             });
         }
-        let keys: Vec<String> = env("LUNAR_SNAPSHOT_KEYS").unwrap_or_default().split_whitespace().map(str::to_string).collect();
+        let keys: Vec<String> = env("INFINITY_SNAPSHOT_KEYS").unwrap_or_default().split_whitespace().map(str::to_string).collect();
         for (i, k) in keys.into_iter().enumerate() {
             let ww = self.weak();
             glib::timeout_add_local_once(Duration::from_millis(150 + 250 * i as u64), move || {
@@ -1215,10 +1215,10 @@ impl Win {
         let (key, mods) = gtk::accelerator_parse(spec);
         let Some(gw) = self.window.window() else { return };
         if key == 0 {
-            eprintln!("lunar: unknown key {spec:?}");
+            eprintln!("infinity-file-manager: unknown key {spec:?}");
             return;
         }
-        eprintln!("lunar: key {spec}");
+        eprintln!("infinity-file-manager: key {spec}");
         let mut ev = gdk::Event::new(gdk::EventType::KeyPress);
         unsafe {
             let raw: *mut gdk::ffi::GdkEvent = ev.to_glib_none_mut().0;
@@ -1262,7 +1262,7 @@ impl Win {
         }
         let Ok(out) = gtk::cairo::ImageSurface::create(gtk::cairo::Format::ARgb32, w, h) else { return };
         if let Ok(cr) = gtk::cairo::Context::new(&out) {
-            let bg = std::env::var("LUNAR_SNAPSHOT_BG").ok().filter(|p| Path::new(p).exists());
+            let bg = std::env::var("INFINITY_SNAPSHOT_BG").ok().filter(|p| Path::new(p).exists());
             match bg.and_then(|b| Pixbuf::from_file_at_scale(b, w, h, false).ok()) {
                 Some(pb) => cr.set_source_pixbuf(&pb, 0.0, 0.0),
                 None => {
@@ -1291,9 +1291,9 @@ impl Win {
             if let Ok(mut f) = std::fs::File::create(&name) {
                 let _ = img.write_to_png(&mut f);
             }
-            eprintln!("lunar: dialog “{}” → {name}", d.title().unwrap_or_default());
+            eprintln!("infinity-file-manager: dialog “{}” → {name}", d.title().unwrap_or_default());
         }
-        if std::env::var("LUNAR_SNAPSHOT_KEEP").ok().as_deref() != Some("1") {
+        if std::env::var("INFINITY_SNAPSHOT_KEEP").ok().as_deref() != Some("1") {
             for d in open_dialogs() {
                 match d.downcast_ref::<gtk::Dialog>() {
                     Some(dd) => dd.response(gtk::ResponseType::Cancel),
@@ -1782,7 +1782,7 @@ impl Win {
 
     fn pick_bar(self: &Rc<Self>) -> gtk::Box {
         let bar = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-        bar.style_context().add_class("lunar-pick");
+        bar.style_context().add_class("infinity-pick");
         bar.set_margin_start(14);
         bar.set_margin_end(14);
         bar.set_margin_bottom(4);
@@ -2199,14 +2199,14 @@ impl Win {
                     || pwa.as_ref().map(|p| k.contains(p.as_str())).unwrap_or(false)
                     || cls.as_ref().map(|c| class(w, "class") == *c || class(w, "initialClass") == *c).unwrap_or(false)
             };
-            let wins: Vec<serde_json::Value> = sys::hypr_clients().into_iter().filter(|w| class(w, "class") != "lunar" && ours(w)).collect();
+            let wins: Vec<serde_json::Value> = sys::hypr_clients().into_iter().filter(|w| class(w, "class") != "infinity-file-manager" && ours(w)).collect();
             if !wins.is_empty() {
                 let w = wins.iter().find(|x| wsid(x) == Some(ws)).unwrap_or(&wins[0]);
                 if wsid(w) != Some(ws) {
                     sys::hypr(&["movetoworkspace", &format!("{ws},address:{}", addr(w))]);
                 }
                 sys::hypr(&["focuswindow", &format!("address:{}", addr(w))]);
-                self.say(&format!("{} — beside lunar", c.name), ACC);
+                self.say(&format!("{} — beside Infinity File Manager", c.name), ACC);
                 return;
             }
         }
@@ -2232,7 +2232,7 @@ impl Win {
             tries.set(tries.get() + 1);
             let fresh: Vec<serde_json::Value> = sys::hypr_clients()
                 .into_iter()
-                .filter(|x| !before.contains(&addr(x)) && class(x, "class") != "lunar" && x.get("mapped").and_then(|v| v.as_bool()).unwrap_or(true))
+                .filter(|x| !before.contains(&addr(x)) && class(x, "class") != "infinity-file-manager" && x.get("mapped").and_then(|v| v.as_bool()).unwrap_or(true))
                 .collect();
             if let Some(x) = fresh.first() {
                 if wsid(x) != Some(ws) {
@@ -2241,7 +2241,7 @@ impl Win {
                 sys::hypr(&["focuswindow", &format!("address:{}", addr(x))]);
                 CLOUD_WINDOWS.with(|m| m.borrow_mut().insert(name.clone(), addr(x)));
                 if let Some(w) = w.upgrade() {
-                    w.say(&format!("{name} — beside lunar"), ACC);
+                    w.say(&format!("{name} — beside Infinity File Manager"), ACC);
                 }
                 return glib::ControlFlow::Break;
             }
@@ -2717,7 +2717,7 @@ impl Win {
         let path = path.map(Path::to_path_buf).unwrap_or_else(|| self.st().t().cwd.clone());
         self.show_term(true);
         if !self.term.available() {
-            self.say("terminal needs vte3 — sudo pacman -S vte3", AMBER);
+            self.say("terminal needs VTE — sudo apt install libvte-2.91-0", AMBER);
             return;
         }
         if self.term.pid.get() <= 0 {
@@ -3453,7 +3453,7 @@ pub fn install_job_handlers(app: &gtk::Application) {
                     } else {
                         format!("{} — done", job.title())
                     };
-                    let note = gio::Notification::new("lunar");
+                    let note = gio::Notification::new("Infinity File Manager");
                     note.set_body(Some(&msg));
                     app2.send_notification(None, &note);
                 }
@@ -3475,6 +3475,6 @@ fn open_dialogs() -> Vec<gtk::Window> {
     gtk::Window::list_toplevels()
         .into_iter()
         .filter_map(|w| w.downcast::<gtk::Window>().ok())
-        .filter(|w| w.is_visible() && (w.is::<gtk::Dialog>() || w.style_context().has_class("lunar-dialog")))
+        .filter(|w| w.is_visible() && (w.is::<gtk::Dialog>() || w.style_context().has_class("infinity-dialog")))
         .collect()
 }

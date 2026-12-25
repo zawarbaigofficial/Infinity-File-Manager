@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Copy the devicon logos lunar uses into rs/icon_section/icons/ and write src/icon_data.rs.
+"""Copy the devicon logos Infinity File Manager uses into rs/icon_section/icons/ and write src/icon_data.rs.
 
     git clone --depth 1 --filter=blob:none --sparse https://github.com/devicons/devicon.git /tmp/devicon
     git -C /tmp/devicon sparse-checkout set icons
@@ -9,8 +9,8 @@ Which logos: every name src/iconic.rs maps a file or folder to. To add one, add 
 in iconic.rs and run this again; `cargo test` fails while a mapped name isn't bundled.
 
 For each logo it takes devicon's full-colour SVG (original, else plain, else line). If that
-logo is mostly too dark to read on lunar's glass (#1e1e2e), it also takes the single-colour
-variant, which lunar draws lit in the brand colour at list sizes.
+logo is mostly too dark to read on Infinity File Manager's glass (#1e1e2e), it also takes the
+single-colour variant, which it draws lit in the brand colour at list sizes.
 """
 import json
 import os

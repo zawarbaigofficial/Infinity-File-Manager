@@ -34,7 +34,7 @@ thread_local! {
 }
 
 fn cfg_path() -> PathBuf {
-    glib::user_config_dir().join("lunar.json")
+    glib::user_config_dir().join("infinity-file-manager.json")
 }
 
 fn load_cfg() -> Cfg {
@@ -81,7 +81,7 @@ pub fn cfg_set(f: impl FnOnce(&mut Cfg)) {
     d.insert("terminal".into(), c.terminal.into());
     d.insert("views".into(), views.into());
     d.insert("collapsed".into(), c.collapsed.clone().into());
-    if std::env::var_os("LUNAR_SNAPSHOT").is_some_and(|v| !v.is_empty()) {
+    if std::env::var_os("INFINITY_SNAPSHOT").is_some_and(|v| !v.is_empty()) {
         return;
     }
     if let Ok(s) = serde_json::to_string_pretty(&serde_json::Value::Object(d)) {
@@ -236,7 +236,7 @@ pub struct Action {
 const UCA_TYPES: &[&str] = &["directories", "audio-files", "image-files", "text-files", "video-files", "other-files"];
 
 fn uca_path() -> PathBuf {
-    glib::user_config_dir().join("lunar").join("actions.xml")
+    glib::user_config_dir().join("infinity-file-manager").join("actions.xml")
 }
 
 pub fn import_legacy_actions() {
@@ -435,7 +435,7 @@ pub fn uca_expand(cmd: &str, paths: &[PathBuf]) -> String {
 }
 
 pub fn sendto_apps() -> Vec<gio::DesktopAppInfo> {
-    let dir = glib::user_data_dir().join("lunar").join("sendto");
+    let dir = glib::user_data_dir().join("infinity-file-manager").join("sendto");
     let Ok(rd) = fs::read_dir(&dir) else { return vec![] };
     let mut names: Vec<PathBuf> = rd.flatten().map(|d| d.path()).filter(|p| p.extension().is_some_and(|e| e == "desktop")).collect();
     names.sort();
@@ -519,7 +519,7 @@ pub fn hypr(args: &[&str]) {
 pub fn own_workspace() -> Option<i64> {
     let mut mine: Vec<serde_json::Value> = hypr_clients()
         .into_iter()
-        .filter(|c| c.get("class").and_then(|v| v.as_str()) == Some("lunar") && c.get("title").and_then(|v| v.as_str()) == Some("lunar"))
+        .filter(|c| c.get("class").and_then(|v| v.as_str()) == Some("infinity-file-manager") && c.get("title").and_then(|v| v.as_str()) == Some("Infinity File Manager"))
         .collect();
     mine.sort_by_key(|c| c.get("focusHistoryID").and_then(|v| v.as_i64()).unwrap_or(99));
     mine.first().and_then(|c| c.get("workspace")?.get("id")?.as_i64())

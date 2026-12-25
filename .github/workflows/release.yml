@@ -33,26 +33,26 @@ jobs:
       - name: Copy binary to /releases
         run: |
           sudo mkdir -p /releases
-          sudo cp rs/target/release/lunar /releases/lunar
-          sudo chmod +x /releases/lunar
-          ls -lh /releases/lunar
-          file /releases/lunar
+          sudo cp rs/target/release/infinity-file-manager /releases/infinity-file-manager
+          sudo chmod +x /releases/infinity-file-manager
+          ls -lh /releases/infinity-file-manager
+          file /releases/infinity-file-manager
 
       - name: Upload compiled binary as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: lunar-release
-          path: /releases/lunar
+          name: infinity-file-manager-release
+          path: /releases/infinity-file-manager
           retention-days: 90
 
       - name: Create GitHub Release with the binary
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_id }}
-          name: Lunar build ${{ github.run_id }}
+          name: Infinity File Manager build ${{ github.run_id }}
           body: |
             Compiled via GitHub Actions on ${{ runner.os }}.
-            Binary: `lunar` (GTK3 release build).
-          files: /releases/lunar
+            Binary: `infinity-file-manager` (GTK3 release build).
+          files: /releases/infinity-file-manager
           generate_release_notes: false
           make_latest: true

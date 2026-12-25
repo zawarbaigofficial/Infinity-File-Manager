@@ -1,19 +1,19 @@
 <p align="center">
-  <img src="lunar.svg" width="112" alt="lunar logo">
+  <img src="infinity-file-manager.svg" width="112" alt="Infinity File Manager logo">
 </p>
 
-<h1 align="center">lunar</h1>
+<h1 align="center">Infinity File Manager</h1>
 
 <p align="center">
-  A glass file manager, written in Rust.<br>
+  The default and only file manager of Infinity OS, written in Rust.<br>
   Tabs · split view · scrubbable video previews · an embedded terminal · language logos for your code.
 </p>
 
-![lunar in Details view, a Rust file selected and previewed in the details pane](docs/screenshots/details.png)
+![Infinity File Manager in Details view, a Rust file selected and previewed in the details pane](docs/screenshots/details.png)
 
-A file manager for Linux, laid out like Windows 11's Explorer: tabs, an address bar with
+The default and only file manager for Infinity OS, laid out like Windows 11's Explorer: tabs, an address bar with
 breadcrumbs and search, a command bar, a sidebar, the file view, a slim details pane and a status bar.
-The look is lunar's own: native GTK3 + cairo, clear glass tinted with **Nautilus's palette** (Catppuccin
+The look is its own: native GTK3 + cairo, clear glass tinted with **Nautilus's palette** (Catppuccin
 Mocha, mauve accent), white type, and icons drawn in colour.
 
 ## Screenshots
@@ -30,18 +30,18 @@ Mocha, mauve accent), white type, and icons drawn in colour.
   <br><em>Bulk Rename (<code>F2</code> with several files selected): find/replace, numbering and case, with a live preview</em>
 </p>
 
-The screenshots are rendered by lunar itself (`LUNAR_SNAPSHOT`, see [Run](#run)) from a demo home folder.
+The screenshots are rendered by Infinity File Manager itself (`INFINITY_SNAPSHOT`, see [Run](#run)) from a demo home folder.
 
 ## Files
 
-lunar is written in Rust. The launcher (`lunar`) runs the release build, `rs/target/release/lunar`.
+Infinity File Manager is written in Rust. The launcher (`infinity-file-manager`) runs the release build, `rs/target/release/infinity-file-manager`.
 
 | | |
 |---|---|
-| `rs/` | the app (GTK3, gtk-rs): `cargo build --release` → `rs/target/release/lunar`; `cargo test` runs the tests. Cargo lives in `~/.cargo/bin` |
+| `rs/` | the app (GTK3, gtk-rs): `cargo build --release` → `rs/target/release/infinity-file-manager`; `cargo test` runs the tests. Cargo lives in `~/.cargo/bin` |
 | `rs/icon_section/icons/` | language and tool logos from [devicon](https://github.com/devicons/devicon) (MIT, licence beside them), compiled into the binary. `rs/src/iconic.rs` says which file or folder gets which logo; to add one, map it there and rerun `python3 -I rs/tools/devicon-sync.py <devicon checkout>` (its header has the clone command) |
-| `lunar` | the launcher: runs the release build, and says how to build it if it's missing |
-| `install.sh` | make lunar the default file manager (`--uninstall` hands it back) |
+| `infinity-file-manager` | the launcher: runs the release build, and says how to build it if it's missing |
+| `install.sh` | make Infinity File Manager the default and only file manager of Infinity OS (`--uninstall` hands it back) |
 
 ## The palette
 
@@ -53,17 +53,20 @@ Glass strength is still `Ctrl+=` / `Ctrl+-` / `Ctrl+0`.
 
 ## Default file manager
 
-`./install.sh` (already run) sets:
+`./install.sh` (already run) makes Infinity File Manager the default and only file manager of Infinity OS.
+It needs no root, and works on Ubuntu-based Infinity OS with the stock `xdg-utils`, `desktop-file-utils` and
+`systemd` tools (it has a direct fallback if some of them are missing). On Ubuntu it also masks other
+`org.freedesktop.FileManager1` service files for this user, so only Infinity File Manager answers "Show in folder".
 
-- **folders** → `lunar.desktop` (`xdg-open`, "Open folder", Open With…)
-- **`org.freedesktop.FileManager1`** → "Show in folder" in browsers and other apps opens lunar.
+- **folders** → `org.infinityos.FileManager.desktop` (`xdg-open`, "Open folder", Open With…)
+- **`org.freedesktop.FileManager1`** → "Show in folder" in browsers and other apps opens Infinity File Manager.
   A running Nautilus/Thunar keeps that name until it exits (`nautilus -q`, or next login).
-- a `lunar` command in `~/.local/bin`, and a launcher entry with a *New Window* action.
+- an `infinity-file-manager` command in `~/.local/bin`, and a launcher entry with a *New Window* action.
 - Hyprland: `$fileManager` in `~/.config/hypr/conf/programs.conf` (Super+E).
 
-lunar is one process with any number of windows: launching it again — or `Ctrl+N` — opens another
-window in the running instance. `lunar --service` runs it windowless for D-Bus activation.
-`lunar --pick-folder OUT [--pick-start DIR]` opens a window with a *Choose* bar and writes the chosen folder
+Infinity File Manager is one process with any number of windows: launching it again — or `Ctrl+N` — opens another
+window in the running instance. `infinity-file-manager --service` runs it windowless for D-Bus activation.
+`infinity-file-manager --pick-folder OUT [--pick-start DIR]` opens a window with a *Choose* bar and writes the chosen folder
 (or nothing, if closed) to the file `OUT` — cide's Ctrl+K Ctrl+O uses it as its folder chooser.
 
 ## Layout
@@ -88,7 +91,7 @@ window in the running instance. `lunar --service` runs it windowless for D-Bus a
   codecs, times, permissions. With nothing selected it summarises the folder. Below 1100 px wide it
   folds away.
 - **Status bar**: item count, selection and its size, job progress, and the view switcher.
-- **Terminal** (`F12`) is hidden until you ask for it, and lunar remembers whether it was open.
+- **Terminal** (`F12`) is hidden until you ask for it, and it remembers whether it was open.
 
 ## Views
 
@@ -98,9 +101,9 @@ window in the running instance. `lunar --service` runs it windowless for D-Bus a
 | **Icons** | `Ctrl+2` | thumbnails for pictures, colour icons for the rest |
 | **Videos** | `Ctrl+3` | 16:9 frames with duration and resolution tags (4K / 1440p / 1080p …) and a line of size, fps and date. Hover a frame and move across it to scrub through the video |
 
-lunar picks the view for each folder. Your Videos folder, or a folder that is mostly videos, opens as
+Infinity File Manager picks the view for each folder. Your Videos folder, or a folder that is mostly videos, opens as
 Videos. A folder that is mostly pictures opens as Icons. Everything else opens as Details. If you pick
-a view yourself (View menu, `Ctrl+1/2/3`, `Ctrl`+wheel, or the switcher in the status bar), lunar
+a view yourself (View menu, `Ctrl+1/2/3`, `Ctrl`+wheel, or the switcher in the status bar), Infinity File Manager
 remembers it for that folder.
 
 ## Sidebar
@@ -111,7 +114,7 @@ remembers it for that folder.
   the current folder, and right-click unpins it.
 - **This PC** shows your drives with usage bars and free space. Removable drives get an eject button.
 - **Network** shows GVfs network mounts, plus Google Drive, WhatsApp and any other cloud or messaging app
-  in your launcher. Clicking one opens it in a window of its own beside lunar (see *Run*).
+  in your launcher. Clicking one opens it in a window of its own beside Infinity File Manager (see *Run*).
 - **Trash** shows its item count.
 
 Click **This PC** or **Network** to collapse the section. Middle-click any entry to open it in a new tab.
@@ -123,7 +126,7 @@ Click **This PC** or **Network** to collapse the section. Middle-click any entry
 - **Name clashes** ask once — *Replace* (*Merge* for folders), *Keep Both* (`name (copy 2).ext`), *Skip*
   — with "apply to all". Copying into the same folder keeps both automatically.
 - Folders merge, symlinks stay symlinks, a folder can't be put inside itself, read-only folders delete.
-- **Trash** uses the freedesktop trash; where a drive has none, lunar offers to delete instead.
+- **Trash** uses the freedesktop trash; where a drive has none, Infinity File Manager offers to delete instead.
 - **Rename** (F2) selects the stem, not the extension. With several files selected it opens
   **Bulk Rename**: find/replace (regex optional), prefix/suffix, numbering, case, with a live preview
   and clash detection; swaps like `a↔b` work.
@@ -133,18 +136,18 @@ Click **This PC** or **Network** to collapse the section. Middle-click any entry
   Copy Path / Paste, Trash, Delete, Rename, Open in New Tab / Window, Pin to Sidebar, Properties.
   Right-clicking empty space adds View, Sort By and Create Folder / Document (from `~/Templates` too).
 - **Clipboard** uses `x-special/gnome-copied-files`, so copy/paste works with Nautilus, Nemo, Thunar.
-- **Opening files** never picks a web browser for a non-web file; lunar prefers real viewers/editors,
-  and terminal editors (nvim) open inside lunar's terminal.
+- **Opening files** never picks a web browser for a non-web file; Infinity File Manager prefers real viewers/editors,
+  and terminal editors (nvim) open inside its terminal.
 - Thumbnails come from the shared freedesktop cache (tumbler, if you have it). Video stills and scrub
-  frames come from `ffmpegthumbnailer` / `ffmpeg`, and are cached in `~/.cache/lunar/`.
+  frames come from `ffmpegthumbnailer` / `ffmpeg`, and are cached in `~/.cache/infinity-file-manager/`.
 
 ### Custom actions and Send To
 
-- Custom actions live in `~/.config/lunar/actions.xml` (name, command with `%f %F %u %U %d %D %n %N`,
-  file-type tags, patterns, range, submenu). On first run lunar copied your old `~/.config/Thunar/uca.xml`
+- Custom actions live in `~/.config/infinity-file-manager/actions.xml` (name, command with `%f %F %u %U %d %D %n %N`,
+  file-type tags, patterns, range, submenu). On first run Infinity File Manager copied your old `~/.config/Thunar/uca.xml`
   there once; it never reads Thunar's file again.
 - **Send To**: Mail Recipient (`xdg-email`), Bluetooth (`blueman-sendto`), Desktop (link), mounted
-  removable drives (copy), plus any `.desktop` file you drop in `~/.local/share/lunar/sendto/`.
+  removable drives (copy), plus any `.desktop` file you drop in `~/.local/share/infinity-file-manager/sendto/`.
 
 ## Keys
 
@@ -173,22 +176,24 @@ Click **This PC** or **Network** to collapse the section. Middle-click any entry
 | `Delete` | unpin a pinned folder | `Esc` · `Tab` | back to the files |
 
 Drag rows out to a browser or the terminal; drop files in to copy (Shift: move, Ctrl+Shift: link).
-Settings persist in `~/.config/lunar.json`.
+Settings persist in `~/.config/infinity-file-manager.json`.
 
 ## Run
 
-Needs `vte3` (`sudo pacman -S vte3`). `lunar [folder|file]`, the launcher, or Super+E.
-lunar tiles like any other app (no float/size rule in `~/.config/hypr/conf/windowrule.conf`; its dialogs
+Needs GTK 3 and VTE. On Ubuntu: `sudo apt install libgtk-3-dev libvte-2.91-0` (GTK 3 headers for the build,
+VTE for the terminal). Build with `cd rs && cargo build --release`. Then `infinity-file-manager [folder|file]`,
+the launcher, or Super+E.
+Infinity File Manager tiles like any other app (no float/size rule in `~/.config/hypr/conf/windowrule.conf`; its dialogs
 float on their own). Below 1100px wide (for example, tiled next to Drive) the details pane folds away and
 the sidebar slims down.
 
-**Cloud** entries open *here*: click Google Drive / WhatsApp and lunar launches it in a window of its own
+**Cloud** entries open *here*: click Google Drive / WhatsApp and Infinity File Manager launches it in a window of its own
 (`--new-window` for browser launchers, so it doesn't just add a tab to Opera on another workspace), moves
-it to lunar's workspace and focuses it — the tiler puts it beside lunar, so files can be dragged across.
+it to Infinity File Manager's workspace and focuses it — the tiler puts it beside Infinity File Manager, so files can be dragged across.
 Clicking again brings the same window back.
 
-**Terminal**: lunar sets `LUNAR=1`; `~/.zshrc` reads it and shows a quiet prompt (no pokemon-colorscripts,
+**Terminal**: Infinity File Manager sets `INFINITY=1`; `~/.zshrc` reads it and shows a quiet prompt (no pokemon-colorscripts,
 no oh-my-posh). Other terminals are unaffected.
 
-`LUNAR_SNAPSHOT=/tmp/x.png [LUNAR_SNAPSHOT_BG=wall.png] [LUNAR_SIZE=1848x1066] ./lunar` renders the window
-to a PNG and exits (`LUNAR_SNAPSHOT_KEEP=1` keeps it running afterwards).
+`INFINITY_SNAPSHOT=/tmp/x.png [INFINITY_SNAPSHOT_BG=wall.png] [INFINITY_SIZE=1848x1066] ./infinity-file-manager` renders the window
+to a PNG and exits (`INFINITY_SNAPSHOT_KEEP=1` keeps it running afterwards).

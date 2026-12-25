@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+here="$(dirname "$(readlink -f "$0")")"
+bin="$here/rs/target/release/infinity-file-manager"
+if [ ! -x "$bin" ]; then
+    echo "Infinity File Manager: $bin is missing — build it with:  cd '$here/rs' && cargo build --release" >&2
+    exit 1
+fi
+exec "$bin" "$@"

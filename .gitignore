@@ -5,4 +5,4 @@ rs/target/
 __pycache__/
 
 # written by install.sh with this machine's paths
-/lunar.desktop
+/org.infinityos.FileManager.desktop

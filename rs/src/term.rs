@@ -238,7 +238,7 @@ impl Term {
         let (Some(v), Some(raw)) = (Term::vte(), self.raw()) else { return };
         let wd = CString::new(cwd.as_os_str().as_encoded_bytes()).unwrap_or_default();
         let sh = CString::new(self.shell.clone()).unwrap_or_default();
-        let env = CString::new("LUNAR=1").unwrap();
+        let env = CString::new("INFINITY=1").unwrap();
         let mut argv = [sh.as_ptr() as *mut c_char, std::ptr::null_mut()];
         let mut envv = [env.as_ptr() as *mut c_char, std::ptr::null_mut()];
         let pid = Box::into_raw(Box::new(self.pid.clone())) as *mut c_void;
@@ -366,8 +366,8 @@ impl Term {
         pt.text(32.0 + tw + 10.0, 6.0, &info).col(T3).px(12.0).vbox(22.0).maxw((w * 0.5).max(40.0)).go();
         pt.text(w - 16.0, 6.0, "F4 cd here  ·  Ctrl+Shift+C / V  ·  F12 hide").col(T3).px(11.5).right().vbox(22.0).go();
         if self.tried.get() && self.term.borrow().is_none() {
-            pt.text(w / 2.0, h / 2.0 - 16.0, "The terminal needs vte3").col(AMBER).px(13.0).wt(600).center().go();
-            pt.text(w / 2.0, h / 2.0 + 6.0, "sudo pacman -S vte3   — then relaunch").col(T2).px(12.0).font(MONO).center().go();
+            pt.text(w / 2.0, h / 2.0 - 16.0, "The terminal needs VTE (libvte-2.91-0)").col(AMBER).px(13.0).wt(600).center().go();
+            pt.text(w / 2.0, h / 2.0 + 6.0, "sudo apt install libvte-2.91-0   — then relaunch").col(T2).px(12.0).font(MONO).center().go();
         }
     }
 }

@@ -163,7 +163,7 @@ pub fn bulk_rename(pairs: &[(PathBuf, String)]) -> Result<Vec<(PathBuf, PathBuf)
     let mut done = vec![];
     let res: Result<(), std::io::Error> = (|| {
         for (i, (old, new)) in plan.iter().enumerate() {
-            let tmp = parent(old).join(format!(".lunar-rename-{}-{i}", std::process::id()));
+            let tmp = parent(old).join(format!(".infinity-rename-{}-{i}", std::process::id()));
             fs::rename(old, &tmp)?;
             stage.push((tmp, old.clone(), new.clone()));
         }
@@ -293,7 +293,7 @@ pub fn start(win: u64, kind: JobKind, sources: Vec<PathBuf>, dest: Option<PathBu
     });
     JOBS.with(|j| j.borrow_mut().push(job.clone()));
     let j = job.clone();
-    std::thread::Builder::new().name("lunar-job".into()).spawn(move || work(j)).ok();
+    std::thread::Builder::new().name("infinity-job".into()).spawn(move || work(j)).ok();
     job
 }
 
@@ -676,7 +676,7 @@ mod tests {
         fn new() -> Tmp {
             static N: AtomicUsize = AtomicUsize::new(0);
             let d = std::env::temp_dir()
-                .join(format!("lunar-test-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+                .join(format!("infinity-test-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
             fs::create_dir_all(&d).unwrap();
             Tmp(d)
         }
@@ -998,7 +998,7 @@ mod tests {
     fn trash_goes_to_trash_or_asks() {
         let _s = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         let t = Tmp::new();
-        let name = format!("lunar-test-trashme-{}.txt", std::process::id());
+        let name = format!("infinity-test-trashme-{}.txt", std::process::id());
         let a = t.write(&name, "x");
         answer(Choice::Cancel, false);
         let j = run(JobKind::Trash, vec![a.clone()], None);

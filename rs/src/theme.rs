@@ -113,33 +113,33 @@ pub const SX_OP: Col = SKY;
 pub const SX_TXT: Col = Col(0xcdd6f4);
 
 const CSS_TPL: &str = r#"
-window.lunar, window.lunar > * { background: transparent; }
-.lunar-paned > separator { background: {T1@0.07}; background-image: none; border: none;
+window.infinity-file-manager, window.infinity-file-manager > * { background: transparent; }
+.infinity-paned > separator { background: {T1@0.07}; background-image: none; border: none;
                            box-shadow: none; min-height: 1px; margin: 0; }
-.lunar-paned > separator:hover { background-color: {MAUVE@0.45}; }
-.lunar-split > separator { min-width: 1px; min-height: 0; margin: 0 -8px 0 0; padding: 0 8px 0 0;
+.infinity-paned > separator:hover { background-color: {MAUVE@0.45}; }
+.infinity-split > separator { min-width: 1px; min-height: 0; margin: 0 -8px 0 0; padding: 0 8px 0 0;
                            background-color: transparent; background-image: image({T1@0.08});
                            background-size: 1px 1px; background-repeat: repeat-y; background-position: left; }
-.lunar-split > separator:hover { background-color: transparent; background-image: image({MAUVE@0.55}); }
+.infinity-split > separator:hover { background-color: transparent; background-image: image({MAUVE@0.55}); }
 
-entry.lunar-search, entry.lunar-loc {
+entry.infinity-search, entry.infinity-loc {
     background: {BASE@0.55}; background-image: none; color: {T1}; border: 1px solid {T1@0.09};
     border-radius: 7px; box-shadow: none; font-family: '{UI}'; font-size: 13px;
     padding: 0 10px; min-height: 32px; caret-color: {MAUVE}; }
-entry.lunar-search:hover { border-color: {T1@0.15}; }
-entry.lunar-search:focus, entry.lunar-loc:focus {
+entry.infinity-search:hover { border-color: {T1@0.15}; }
+entry.infinity-search:focus, entry.infinity-loc:focus {
     border-color: {MAUVE@0.55}; background: {MANTLE@0.88}; box-shadow: inset 0 -2px {MAUVE}; }
-entry.lunar-search image { color: {T2@0.6}; }
-entry.lunar-search selection, entry.lunar-loc selection { background-color: {MAUVE@0.40}; color: {T1}; }
+entry.infinity-search image { color: {T2@0.6}; }
+entry.infinity-search selection, entry.infinity-loc selection { background-color: {MAUVE@0.40}; color: {T1}; }
 
-.lunar-pick { background: {MAUVE@0.16}; border: 1px solid {MAUVE@0.35}; border-radius: 10px; padding: 7px 10px; }
-.lunar-pick label { color: {T1}; font-family: '{UI}'; font-size: 12px; }
-.lunar-pick label.dim { color: {T2@0.7}; }
-.lunar-pick button { background: {S0}; background-image: none; color: {T1}; border: none; border-radius: 7px;
+.infinity-pick { background: {MAUVE@0.16}; border: 1px solid {MAUVE@0.35}; border-radius: 10px; padding: 7px 10px; }
+.infinity-pick label { color: {T1}; font-family: '{UI}'; font-size: 12px; }
+.infinity-pick label.dim { color: {T2@0.7}; }
+.infinity-pick button { background: {S0}; background-image: none; color: {T1}; border: none; border-radius: 7px;
                      box-shadow: none; padding: 4px 14px; font-family: '{UI}'; font-size: 12px; }
-.lunar-pick button:hover { background: {S1}; }
-.lunar-pick button.suggested-action { background: {MAUVE}; color: {BASE}; font-weight: 600; }
-.lunar-pick button.suggested-action:hover { background: {LAV}; }
+.infinity-pick button:hover { background: {S1}; }
+.infinity-pick button.suggested-action { background: {MAUVE}; color: {BASE}; font-weight: 600; }
+.infinity-pick button.suggested-action:hover { background: {LAV}; }
 
 menu, .context-menu { background-color: {MENU@0.97}; border: 1px solid {MAUVE@0.18}; border-radius: 12px;
                       padding: 6px; box-shadow: 0 6px 22px {CRUST@0.55}; }
@@ -151,46 +151,46 @@ menu menuitem .accel { color: {T1@0.42}; font-family: '{MONO}'; font-size: 10px;
 menu separator { background-color: {T1@0.09}; margin: 5px 4px; min-height: 1px; }
 menu arrow { color: {T1@0.5}; }
 
-.lunar-dialog { background-color: {BASE}; color: {T1}; }
-.lunar-dialog headerbar, .lunar-dialog .titlebar { background: {MANTLE}; background-image: none;
+.infinity-dialog { background-color: {BASE}; color: {T1}; }
+.infinity-dialog headerbar, .infinity-dialog .titlebar { background: {MANTLE}; background-image: none;
                                                     border: none; box-shadow: none; color: {T1}; }
-.lunar-dialog headerbar .title { color: {T1}; font-weight: 600; }
-.lunar-dialog label { color: {T1}; font-family: '{UI}'; }
-.lunar-dialog label.dim { color: {T2@0.65}; }
-.lunar-dialog label.heading { color: {T2@0.65}; font-family: '{MONO}'; font-size: 10px;
+.infinity-dialog headerbar .title { color: {T1}; font-weight: 600; }
+.infinity-dialog label { color: {T1}; font-family: '{UI}'; }
+.infinity-dialog label.dim { color: {T2@0.65}; }
+.infinity-dialog label.heading { color: {T2@0.65}; font-family: '{MONO}'; font-size: 10px;
                               letter-spacing: 1.5px; }
-.lunar-dialog label.err { color: {RED}; }
-.lunar-dialog button label { color: inherit; }
-.lunar-dialog label.big { font-size: 15px; font-weight: 600; }
-.lunar-dialog entry, .lunar-dialog spinbutton {
+.infinity-dialog label.err { color: {RED}; }
+.infinity-dialog button label { color: inherit; }
+.infinity-dialog label.big { font-size: 15px; font-weight: 600; }
+.infinity-dialog entry, .infinity-dialog spinbutton {
     background: {MANTLE}; background-image: none; color: {T1}; border: 1px solid {S1};
     border-radius: 8px; box-shadow: none; padding: 6px 10px; caret-color: {MAUVE}; }
-.lunar-dialog entry:focus, .lunar-dialog spinbutton:focus { border-color: {MAUVE}; }
-.lunar-dialog entry selection, .lunar-dialog spinbutton selection {
+.infinity-dialog entry:focus, .infinity-dialog spinbutton:focus { border-color: {MAUVE}; }
+.infinity-dialog entry selection, .infinity-dialog spinbutton selection {
     background-color: {MAUVE@0.45}; color: {T1}; }
-.lunar-dialog button { background: {S0}; background-image: none; color: {T1}; border: none;
+.infinity-dialog button { background: {S0}; background-image: none; color: {T1}; border: none;
                        border-radius: 8px; box-shadow: none; padding: 6px 14px; text-shadow: none; }
-.lunar-dialog button:hover { background: {S1}; }
-.lunar-dialog button:disabled { color: {T1@0.35}; background: {S0@0.55}; }
-.lunar-dialog button.suggested-action { background: {MAUVE}; color: {BASE}; }
-.lunar-dialog button.suggested-action:hover { background: {LAV}; }
-.lunar-dialog button.suggested-action:disabled { background: {MAUVE@0.35}; color: {BASE@0.6}; }
-.lunar-dialog button.destructive-action { background: {RED}; color: {BASE}; }
-.lunar-dialog button.titlebutton { background: transparent; padding: 4px; border-radius: 99px; }
-.lunar-dialog check, .lunar-dialog radio { background: {S0}; background-image: none;
+.infinity-dialog button:hover { background: {S1}; }
+.infinity-dialog button:disabled { color: {T1@0.35}; background: {S0@0.55}; }
+.infinity-dialog button.suggested-action { background: {MAUVE}; color: {BASE}; }
+.infinity-dialog button.suggested-action:hover { background: {LAV}; }
+.infinity-dialog button.suggested-action:disabled { background: {MAUVE@0.35}; color: {BASE@0.6}; }
+.infinity-dialog button.destructive-action { background: {RED}; color: {BASE}; }
+.infinity-dialog button.titlebutton { background: transparent; padding: 4px; border-radius: 99px; }
+.infinity-dialog check, .infinity-dialog radio { background: {S0}; background-image: none;
                                            border: 1px solid {S2}; color: {BASE}; box-shadow: none; }
-.lunar-dialog check:checked, .lunar-dialog radio:checked { background: {MAUVE}; background-image: none;
+.infinity-dialog check:checked, .infinity-dialog radio:checked { background: {MAUVE}; background-image: none;
                                                            border-color: {MAUVE}; color: {BASE}; }
-.lunar-dialog combobox button, .lunar-dialog combobox { color: {T1}; }
-.lunar-dialog scrolledwindow { border: 1px solid {T1@0.08}; border-radius: 8px; }
-.lunar-dialog treeview.view { background: {MANTLE}; color: {T1}; font-family: '{UI}'; }
-.lunar-dialog treeview.view:selected { background: {MAUVE@0.28}; color: {T1}; }
-.lunar-dialog treeview.view header button { background: {BASE}; border-radius: 0; color: {T2}; }
-.lunar-dialog separator { background: {T1@0.08}; min-height: 1px; }
-.lunar-dialog progressbar trough { background: {S0}; min-height: 6px; border-radius: 99px; }
-.lunar-dialog progressbar progress { background: {MAUVE}; min-height: 6px; border-radius: 99px; }
-.lunar-dialog notebook > header { background: {MANTLE}; }
-.lunar-dialog frame > border { border-color: {T1@0.08}; }
+.infinity-dialog combobox button, .infinity-dialog combobox { color: {T1}; }
+.infinity-dialog scrolledwindow { border: 1px solid {T1@0.08}; border-radius: 8px; }
+.infinity-dialog treeview.view { background: {MANTLE}; color: {T1}; font-family: '{UI}'; }
+.infinity-dialog treeview.view:selected { background: {MAUVE@0.28}; color: {T1}; }
+.infinity-dialog treeview.view header button { background: {BASE}; border-radius: 0; color: {T2}; }
+.infinity-dialog separator { background: {T1@0.08}; min-height: 1px; }
+.infinity-dialog progressbar trough { background: {S0}; min-height: 6px; border-radius: 99px; }
+.infinity-dialog progressbar progress { background: {MAUVE}; min-height: 6px; border-radius: 99px; }
+.infinity-dialog notebook > header { background: {MANTLE}; }
+.infinity-dialog frame > border { border-color: {T1@0.08}; }
 "#;
 
 pub fn css() -> String {
