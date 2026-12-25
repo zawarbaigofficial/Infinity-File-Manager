@@ -2,18 +2,22 @@
 set -euo pipefail
 
 HERE="$(dirname "$(readlink -f "$0")")"
-DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
-CONF="${XDG_CONFIG_HOME:-$HOME/.config}"
-APPS="$DATA/applications"
-DBUS="$DATA/dbus-1/services"
-BIN="$HOME/.local/bin"
 APP_ID="org.infinityos.FileManager"
 DESKTOP="$APP_ID.desktop"
 SERVICE="org.freedesktop.FileManager1"
-STATE_DIR="$CONF/infinity-file-manager"
-STATE="$STATE_DIR/previous-file-manager"
-MASKED="$STATE_DIR/masked-dbus-services"
-MIMEAPPS="$CONF/mimeapps.list"
+SYSTEM=0
+UNINSTALL=0
+
+for arg in "$@"; do
+    case "$arg" in
+        --system) SYSTEM=1 ;;
+        --uninstall) UNINSTALL=1 ;;
+        *)
+            echo "usage: $0 [--system] [--uninstall]" >&2
+            exit 2
+            ;;
+    esac
+done
 
 exec_quote() {
     local s="$1"
@@ -39,7 +43,7 @@ folder_default() {
 
 edit_default_key() {
     local desk="$1" tmp
-    mkdir -p "$CONF"
+    mkdir -p "$(dirname "$MIMEAPPS")"
     [[ -f "$MIMEAPPS" ]] || : > "$MIMEAPPS"
     tmp="$MIMEAPPS.tmp.$$"
     awk -v desk="$desk" '
@@ -69,6 +73,148 @@ edit_default_key() {
     mv "$tmp" "$MIMEAPPS"
 }
 
+# ---------------------------------------------------------------------------
+# Mode setup: system-wide (ISO image) or per-user
+# ---------------------------------------------------------------------------
+if (( SYSTEM )); then
+    PREFIX="/usr"
+    DESTDIR="${DESTDIR:-}"
+    BIN="$DESTDIR$PREFIX/bin"
+    APPS="$DESTDIR$PREFIX/share/applications"
+    ICON_DIR="$DESTDIR$PREFIX/share/icons/hicolor/scalable/apps"
+    DBUS="$DESTDIR$PREFIX/share/dbus-1/services"
+    MIMEAPPS="$DESTDIR/etc/xdg/mimeapps.list"
+    EXE_PATH="$PREFIX/bin/infinity-file-manager"
+    ICON="infinity-file-manager"
+    EXE="$(exec_quote "$EXE_PATH")"
+    STATE_DIR=""
+    STATE=""
+    MASKED=""
+else
+    DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
+    CONF="${XDG_CONFIG_HOME:-$HOME/.config}"
+    APPS="$DATA/applications"
+    DBUS="$DATA/dbus-1/services"
+    BIN="$HOME/.local/bin"
+    MIMEAPPS="$CONF/mimeapps.list"
+    STATE_DIR="$CONF/infinity-file-manager"
+    STATE="$STATE_DIR/previous-file-manager"
+    MASKED="$STATE_DIR/masked-dbus-services"
+    EXE_PATH="$HERE/infinity-file-manager"
+    ICON="$HERE/infinity-file-manager.svg"
+    EXE="$(exec_quote "$EXE_PATH")"
+fi
+
+desktop() {
+cat <<EOF
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Infinity File Manager
+GenericName=File Manager
+Comment=Glass file manager for Infinity OS with a native terminal
+Exec=$EXE %U
+Icon=$ICON
+Terminal=false
+Categories=Utility;FileTools;FileManager;GTK;
+MimeType=inode/directory;
+Keywords=files;filemanager;folder;infinity;terminal;
+StartupNotify=true
+StartupWMClass=infinity-file-manager
+Actions=new-window;
+
+[Desktop Action new-window]
+Name=New Window
+Exec=$EXE
+EOF
+}
+
+# ---------------------------------------------------------------------------
+# System-wide install (Infinity OS ISO build)
+# ---------------------------------------------------------------------------
+system_install() {
+    local src="$HERE/rs/target/release/infinity-file-manager"
+    local dir sdir f removed=0
+    local shown="${DESTDIR:-}"
+
+    if [[ -z "$DESTDIR" && ${EUID:-$(id -u)} -ne 0 ]]; then
+        echo "install.sh --system needs root. Run it with sudo, or set DESTDIR to stage into an image root." >&2
+        exit 1
+    fi
+    if [[ ! -x "$src" ]]; then
+        echo "The release binary is missing. Build it first:" >&2
+        echo "  cd '$HERE/rs' && cargo build --release" >&2
+        exit 1
+    fi
+
+    install -d "$BIN" "$APPS" "$ICON_DIR" "$DBUS" "$(dirname "$MIMEAPPS")"
+    install -m 755 "$src" "$BIN/infinity-file-manager"
+    install -m 644 "$HERE/infinity-file-manager.svg" "$ICON_DIR/infinity-file-manager.svg"
+    desktop > "$APPS/$DESKTOP"
+    printf '[D-BUS Service]\nName=%s\nExec=%s --service\n' "$SERVICE" "$EXE" \
+        > "$DBUS/$SERVICE.service"
+
+    # Remove every other service that claims org.freedesktop.FileManager1.
+    for dir in "$DESTDIR/usr/share" "$DESTDIR/usr/local/share" "$DESTDIR/usr/lib" "$DESTDIR/lib"; do
+        sdir="$dir/dbus-1/services"
+        [[ -d "$sdir" ]] || continue
+        for f in "$sdir"/*.service; do
+            [[ -f "$f" ]] || continue
+            [[ "$f" == "$DBUS/$SERVICE.service" ]] && continue
+            if grep -q "^Name=$SERVICE\$" "$f" 2>/dev/null; then
+                rm -f "$f"
+                removed=$((removed + 1))
+                echo "  removed other service: ${f#"$shown"}"
+            fi
+        done
+    done
+
+    edit_default_key "$DESKTOP"
+
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database "$APPS" 2>/dev/null || true
+    fi
+
+    echo "Infinity File Manager is now the default and only file manager of Infinity OS (system-wide)."
+    echo "  binary  : ${BIN#"$shown"}/infinity-file-manager"
+    echo "  desktop : ${APPS#"$shown"}/$DESKTOP"
+    echo "  icon    : ${ICON_DIR#"$shown"}/infinity-file-manager.svg"
+    echo "  D-Bus   : ${DBUS#"$shown"}/$SERVICE.service"
+    echo "  default : inode/directory in ${MIMEAPPS#"$shown"}"
+    if (( removed > 0 )); then
+        echo "  removed $removed other $SERVICE service file(s)."
+    fi
+}
+
+system_uninstall() {
+    local shown="${DESTDIR:-}"
+    if [[ -z "$DESTDIR" && ${EUID:-$(id -u)} -ne 0 ]]; then
+        echo "install.sh --system needs root. Run it with sudo, or set DESTDIR to stage into an image root." >&2
+        exit 1
+    fi
+    rm -f "$BIN/infinity-file-manager" \
+        "$APPS/$DESKTOP" \
+        "$ICON_DIR/infinity-file-manager.svg" \
+        "$DBUS/$SERVICE.service"
+    edit_default_key ""
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database "$APPS" 2>/dev/null || true
+    fi
+    echo "Removed the system-wide Infinity File Manager files and folder default from ${shown:-/}."
+}
+
+if (( SYSTEM )); then
+    if (( UNINSTALL )); then
+        system_uninstall
+    else
+        system_install
+    fi
+    exit 0
+fi
+
+# ---------------------------------------------------------------------------
+# Per-user install
+# ---------------------------------------------------------------------------
 set_folder_default() {
     local desktop="$1"
     if command -v xdg-mime >/dev/null 2>&1 && xdg-mime default "$desktop" inode/directory 2>/dev/null; then
@@ -117,7 +263,7 @@ mask_dbus_services() {
     mv "$tmp" "$MASKED"
 }
 
-if [[ "${1:-}" == "--uninstall" ]]; then
+if (( UNINSTALL )); then
     prev="$(cat "$STATE" 2>/dev/null || true)"
     if [[ -n "$prev" && "$prev" != "$DESKTOP" ]]; then
         set_folder_default "$prev" || true
@@ -151,31 +297,6 @@ if [[ ! -s "$STATE" ]]; then
     printf '%s\n' "$prev" > "$STATE"
 fi
 
-EXE="$(exec_quote "$HERE/infinity-file-manager")"
-ICON="$HERE/infinity-file-manager.svg"
-desktop() {
-cat <<EOF
-[Desktop Entry]
-Type=Application
-Version=1.0
-Name=Infinity File Manager
-GenericName=File Manager
-Comment=Glass file manager for Infinity OS with a native terminal
-Exec=$EXE %U
-Icon=$ICON
-Terminal=false
-Categories=Utility;FileTools;FileManager;GTK;
-MimeType=inode/directory;
-Keywords=files;filemanager;folder;infinity;terminal;
-StartupNotify=true
-StartupWMClass=infinity-file-manager
-Actions=new-window;
-
-[Desktop Action new-window]
-Name=New Window
-Exec=$EXE
-EOF
-}
 desktop > "$APPS/$DESKTOP"
 desktop > "$HERE/$DESKTOP"
 

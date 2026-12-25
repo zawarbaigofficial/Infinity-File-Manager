@@ -41,7 +41,7 @@ Infinity File Manager is written in Rust. The launcher (`infinity-file-manager`)
 | `rs/` | the app (GTK3, gtk-rs): `cargo build --release` → `rs/target/release/infinity-file-manager`; `cargo test` runs the tests. Cargo lives in `~/.cargo/bin` |
 | `rs/icon_section/icons/` | language and tool logos from [devicon](https://github.com/devicons/devicon) (MIT, licence beside them), compiled into the binary. `rs/src/iconic.rs` says which file or folder gets which logo; to add one, map it there and rerun `python3 -I rs/tools/devicon-sync.py <devicon checkout>` (its header has the clone command) |
 | `infinity-file-manager` | the launcher: runs the release build, and says how to build it if it's missing |
-| `install.sh` | make Infinity File Manager the default and only file manager of Infinity OS (`--uninstall` hands it back) |
+| `install.sh` | make Infinity File Manager the default and only file manager of Infinity OS per user (`--uninstall` hands it back), or system-wide inside the Infinity OS image (`--system`) |
 
 ## The palette
 
@@ -63,6 +63,31 @@ It needs no root, and works on Ubuntu-based Infinity OS with the stock `xdg-util
   A running Nautilus/Thunar keeps that name until it exits (`nautilus -q`, or next login).
 - an `infinity-file-manager` command in `~/.local/bin`, and a launcher entry with a *New Window* action.
 - Hyprland: `$fileManager` in `~/.config/hypr/conf/programs.conf` (Super+E).
+
+### System-wide install for the Infinity OS ISO build (`--system`)
+
+When the repo sits in the Infinity OS tree, run the release build and then the system-wide install as root:
+
+```sh
+cd rs && cargo build --release
+cd .. && sudo ./install.sh --system
+```
+
+`--system` does not touch any user's home directory. It installs instead:
+
+| What | Where |
+|---|---|
+| binary (release build) | `/usr/bin/infinity-file-manager` |
+| desktop entry | `/usr/share/applications/org.infinityos.FileManager.desktop` |
+| icon | `/usr/share/icons/hicolor/scalable/apps/infinity-file-manager.svg` |
+| D-Bus service | `/usr/share/dbus-1/services/org.freedesktop.FileManager1.service` |
+| default folder handler | `inode/directory=org.infinityos.FileManager.desktop` in `/etc/xdg/mimeapps.list` |
+
+It also removes every other `org.freedesktop.FileManager1` service file it finds under `/usr/share`, `/usr/local/share`, `/usr/lib` and `/lib`, so only Infinity File Manager answers "Show in folder" and opens folders in the image.
+
+- Set `DESTDIR=/path/to/rootfs` to stage the files into an image root instead of `/` (the paths written inside the files stay `/usr/bin/...`).
+- `sudo ./install.sh --system --uninstall` removes the four files and the folder default again. Removed other services are not restored.
+- The image needs `libgtk-3-dev` at build time, and `libvte-2.91-0` at run time for the terminal. Optional tools: `fd` (search), `ffmpeg` and `ffmpegthumbnailer` (video previews), `git` (details).
 
 Infinity File Manager is one process with any number of windows: launching it again — or `Ctrl+N` — opens another
 window in the running instance. `infinity-file-manager --service` runs it windowless for D-Bus activation.
