@@ -168,7 +168,7 @@ impl Term {
         unsafe {
             let raw = (v.new)();
             let w: gtk::Widget = from_glib_none(raw);
-            let font = pango::FontDescription::from_string(&format!("{NERD} 10.5"));
+            let font = pango::FontDescription::from_string(&format!("{MONO} 10.5"));
             (v.set_font)(raw, font.to_glib_none().0);
             let pal: Vec<Rgba> = TERM_PALETTE.iter().map(|c| rgba(*c, 1.0)).collect();
             (v.set_colors)(raw, &rgba(TERM_FG, 1.0), &rgba(GLASS, 0.0), pal.as_ptr(), pal.len());

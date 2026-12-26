@@ -14,6 +14,10 @@ use crate::model::{self, file_name, parent};
 
 #[derive(Clone, Debug)]
 pub struct Cfg {
+    /// "opaque" (default, Windows 11-style) or "glass" (transparent secondary).
+    pub appearance: String,
+    /// "system" (default), "dark" or "light".
+    pub theme: String,
     pub glass: f64,
     pub hidden: bool,
     pub link: bool,
@@ -25,7 +29,17 @@ pub struct Cfg {
 
 impl Default for Cfg {
     fn default() -> Self {
-        Cfg { glass: 0.24, hidden: false, link: true, details: true, terminal: false, views: vec![], collapsed: vec![] }
+        Cfg {
+            appearance: "opaque".into(),
+            theme: "system".into(),
+            glass: 0.24,
+            hidden: false,
+            link: true,
+            details: true,
+            terminal: false,
+            views: vec![],
+            collapsed: vec![],
+        }
     }
 }
 
@@ -42,7 +56,18 @@ fn load_cfg() -> Cfg {
     let Ok(s) = fs::read_to_string(cfg_path()) else { return c };
     let Ok(serde_json::Value::Object(d)) = serde_json::from_str::<serde_json::Value>(&s) else { return c };
     if let Some(v) = d.get("glass").and_then(|v| v.as_f64()) {
-        c.glass = v;
+        c.glass = v.clamp(0.0, 1.0);
+    }
+    // Existing configs have no appearance key: they migrate to opaque.
+    if let Some(v) = d.get("appearance").and_then(|v| v.as_str()) {
+        if v == "glass" || v == "opaque" {
+            c.appearance = v.to_string();
+        }
+    }
+    if let Some(v) = d.get("theme").and_then(|v| v.as_str()) {
+        if ["system", "dark", "light"].contains(&v) {
+            c.theme = v.to_string();
+        }
     }
     for (k, slot) in [("hidden", &mut c.hidden), ("link", &mut c.link), ("details", &mut c.details), ("terminal", &mut c.terminal)] {
         if let Some(v) = d.get(k).and_then(|v| v.as_bool()) {
@@ -74,6 +99,8 @@ pub fn cfg_set(f: impl FnOnce(&mut Cfg)) {
         views.insert(k.clone(), v.clone().into());
     }
     let mut d = serde_json::Map::new();
+    d.insert("appearance".into(), c.appearance.clone().into());
+    d.insert("theme".into(), c.theme.clone().into());
     d.insert("glass".into(), c.glass.into());
     d.insert("hidden".into(), c.hidden.into());
     d.insert("link".into(), c.link.into());
@@ -586,4 +613,224 @@ pub fn start_for(arg: &str) -> (PathBuf, Option<String>) {
     } else {
         (model::home(), None)
     }
+}
+
+
+/// Embedded subset icon font: every toolbar/sidebar glyph the app draws.
+/// Registered as an application font so no system Nerd Font is needed and
+/// hex boxes cannot return on a bare ISO or standalone install.
+// Stored base64-encoded so the asset stays a text file in the repo;
+// decoded once at startup (16 KB of text, 12 KB of font).
+const ICON_FONT_B64: &str = include_str!("../assets/fonts/InfinityFileIcons.ttf.b64");
+
+fn icon_font_bytes() -> Vec<u8> {
+    let val = |c: u8| -> Option<u32> {
+        match c {
+            b'A'..=b'Z' => Some((c - b'A') as u32),
+            b'a'..=b'z' => Some((c - b'a' + 26) as u32),
+            b'0'..=b'9' => Some((c - b'0' + 52) as u32),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    };
+    let mut out = Vec::with_capacity(ICON_FONT_B64.len() * 3 / 4);
+    let mut acc = 0u32;
+    let mut n = 0;
+    for c in ICON_FONT_B64.bytes() {
+        if c == b'=' {
+            break;
+        }
+        let Some(v) = val(c) else { continue };
+        acc = (acc << 6) | v;
+        n += 1;
+        if n == 4 {
+            out.extend_from_slice(&[(acc >> 16) as u8, (acc >> 8) as u8, acc as u8]);
+            acc = 0;
+            n = 0;
+        }
+    }
+    if n == 3 {
+        out.extend_from_slice(&[(acc >> 10) as u8, (acc >> 2) as u8]);
+    } else if n == 2 {
+        out.push((acc >> 4) as u8);
+    }
+    out
+}
+
+pub fn register_icon_font() {
+    let dir = glib::user_cache_dir().join("infinity-file-manager");
+    let path = dir.join("InfinityFileIcons.ttf");
+    let bytes = icon_font_bytes();
+    let fresh = fs::metadata(&path).map(|m| m.len() as usize == bytes.len()).unwrap_or(false);
+    if !fresh {
+        if fs::create_dir_all(&dir).is_err() || fs::write(&path, &bytes).is_err() {
+            eprintln!("infinity-file-manager: could not stage bundled icon font in {}", dir.display());
+            return;
+        }
+    }
+    // FcConfigAppFontAddFile(NULL, file) via dlopen: fontconfig is present
+    // wherever GTK/Pango runs, but there is no fontconfig crate dependency.
+    unsafe {
+        let lib = ["libfontconfig.so.1", "libfontconfig.so"].iter().find_map(|n| libloading::Library::new(n).ok());
+        let Some(lib) = lib else {
+            eprintln!("infinity-file-manager: libfontconfig not found; icon glyphs may not render");
+            return;
+        };
+        let add: Result<libloading::Symbol<unsafe extern "C" fn(*mut std::ffi::c_void, *const u8) -> i32>, _> =
+            lib.get(b"FcConfigAppFontAddFile\0");
+        match add {
+            Ok(add) => {
+                let cpath = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).unwrap_or_default();
+                if add(std::ptr::null_mut(), cpath.as_ptr() as *const u8) == 0 {
+                    eprintln!("infinity-file-manager: fontconfig rejected bundled icon font {}", path.display());
+                }
+            }
+            Err(e) => eprintln!("infinity-file-manager: FcConfigAppFontAddFile unavailable: {e}"),
+        }
+        // Keep the library loaded for the process lifetime.
+        std::mem::forget(lib);
+    }
+}
+
+/// Whether the system is in dark mode, honouring (in order) the app's own
+/// theme setting, Infinity Settings' settings.conf, the GNOME color-scheme,
+/// GTK_THEME, and GTK's prefer-dark flag. Defaults to dark (Infinity's own
+/// default) when nothing says otherwise.
+pub fn system_dark() -> bool {
+    match cfg_get(|c| c.theme.clone()).as_str() {
+        "dark" => return true,
+        "light" => return false,
+        _ => {}
+    }
+    let conf = glib::user_config_dir().join("infinity-desktop").join("settings.conf");
+    if let Ok(s) = fs::read_to_string(&conf) {
+        for ln in s.lines() {
+            if let Some((k, v)) = ln.split_once('=') {
+                if matches!(k.trim(), "theme_mode" | "theme") {
+                    match v.trim().trim_matches('"').to_lowercase().as_str() {
+                        "dark" => return true,
+                        "light" => return false,
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+    if let Some(src) = gio::SettingsSchemaSource::default() {
+        if src.lookup("org.gnome.desktop.interface", true).is_some() {
+            let st = gio::Settings::new("org.gnome.desktop.interface");
+            match st.string("color-scheme").as_str() {
+                "prefer-dark" => return true,
+                "prefer-light" => return false,
+                _ => {}
+            }
+            let gtk_theme = st.string("gtk-theme").to_lowercase();
+            if gtk_theme.contains("dark") {
+                return true;
+            }
+            if gtk_theme.contains("light") {
+                return false;
+            }
+        }
+    }
+    if let Ok(t) = std::env::var("GTK_THEME") {
+        let t = t.to_lowercase();
+        if t.contains("dark") {
+            return true;
+        }
+        if t.contains("light") {
+            return false;
+        }
+    }
+    if let Some(s) = gtk::Settings::default() {
+        if s.is_gtk_application_prefer_dark_theme() {
+            return true;
+        }
+        if let Some(name) = s.gtk_theme_name() {
+            let n = name.to_lowercase();
+            if n.contains("dark") {
+                return true;
+            }
+            if n.contains("light") {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Apply cfg appearance/theme to the palette. Call before building CSS and
+/// whenever the user changes either setting.
+pub fn apply_appearance() {
+    crate::theme::set_glass_mode(cfg_get(|c| c.appearance == "glass"));
+    crate::theme::set_dark(system_dark());
+}
+
+/// All disks for the sidebar / This PC: mounted filesystems from
+/// /proc/mounts merged with GIO volumes (the udisks2 backend), so unmounted
+/// internal partitions and USB sticks are listed too and can be mounted.
+pub fn devices() -> Vec<model::Device> {
+    let mut out = model::read_devices();
+    let mon = gio::VolumeMonitor::get();
+    for vol in mon.volumes() {
+        let mount = vol.get_mount();
+        let root = mount.as_ref().and_then(|m| m.root().path());
+        if root.is_none() && !vol.can_mount() {
+            continue;
+        }
+        let drive = vol.drive();
+        let removable = drive.as_ref().map(|d| d.is_removable() || d.can_eject()).unwrap_or(false)
+            || root.as_ref().map(|p| p.starts_with("/run/media") || p.starts_with("/media")).unwrap_or(false);
+        let id = vol
+            .uuid()
+            .map(|u| u.to_string())
+            .or_else(|| vol.identifier("unix-device").map(|d| d.to_string()))
+            .unwrap_or_default();
+        if let Some(p) = &root {
+            if let Some(d) = out.iter_mut().find(|d| &d.path == p) {
+                // Enrich the /proc/mounts entry with the volume's real label.
+                let name = vol.name().to_string();
+                if d.path != Path::new("/") && !name.is_empty() {
+                    d.label = name;
+                }
+                d.removable = d.removable || removable;
+                d.id = id;
+                continue;
+            }
+        }
+        let total = vol
+            .identifier("unix-device")
+            .and_then(|dev| model::block_size(Path::new(dev.as_str())))
+            .unwrap_or(0);
+        let (free, used, pct) = match &root {
+            Some(p) => model::disk_usage(p).map(|u| (u.free, u.used, if u.total > 0 { u.used as f64 / u.total as f64 } else { 0.0 })).unwrap_or((0, 0, 0.0)),
+            None => (0, 0, 0.0),
+        };
+        let total = if total > 0 { total } else { free + used };
+        out.push(model::Device {
+            label: vol.name().to_string(),
+            path: root.clone().unwrap_or_default(),
+            free,
+            total,
+            used,
+            pct,
+            removable,
+            mounted: root.is_some(),
+            id,
+        });
+    }
+    out.sort_by(|a, b| {
+        let rank = |d: &model::Device| (d.path != Path::new("/"), !d.mounted, d.removable);
+        rank(a).cmp(&rank(b)).then_with(|| a.label.to_lowercase().cmp(&b.label.to_lowercase()))
+    });
+    out
+}
+
+/// Find a GIO volume by the id stored on a Device (uuid or unix-device).
+pub fn volume_by_id(id: &str) -> Option<gio::Volume> {
+    gio::VolumeMonitor::get().volumes().into_iter().find(|v| {
+        v.uuid().map(|u| u.to_string()).as_deref() == Some(id)
+            || v.identifier("unix-device").map(|d| d.to_string()).as_deref() == Some(id)
+    })
 }

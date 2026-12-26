@@ -570,15 +570,31 @@ pub fn disk_usage(p: &Path) -> Option<Disk> {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Device {
     pub label: String,
+    /// Mountpoint, or empty when the volume is not mounted.
     pub path: PathBuf,
     pub free: u64,
+    pub total: u64,
+    pub used: u64,
     pub pct: f64,
     pub removable: bool,
+    pub mounted: bool,
+    /// GIO volume id (uuid or unix-device) for mount actions; may be empty.
+    pub id: String,
+}
+
+/// Size in bytes of a block device (/dev/sda1, /dev/nvme0n1p2, …) from
+/// sysfs, for unmounted volumes where statvfs cannot answer.
+pub fn block_size(dev: &Path) -> Option<u64> {
+    let name = dev.file_name()?.to_str()?;
+    // /sys/class/block/<name>/size is in 512-byte sectors.
+    let sectors: u64 = fs::read_to_string(format!("/sys/class/block/{name}/size")).ok()?.trim().parse().ok()?;
+    Some(sectors * 512)
 }
 
 pub fn read_devices() -> Vec<Device> {
+    // "overlay" is the live-ISO root: without it This PC has no System entry.
     const FS: &[&str] =
-        &["btrfs", "ext4", "ext3", "ext2", "xfs", "vfat", "exfat", "ntfs", "ntfs3", "fuseblk", "f2fs", "zfs"];
+        &["btrfs", "ext4", "ext3", "ext2", "xfs", "vfat", "exfat", "ntfs", "ntfs3", "fuseblk", "f2fs", "zfs", "overlay"];
     let Ok(m) = fs::read_to_string("/proc/mounts") else { return vec![] };
     let mut best: Vec<(String, String)> = Vec::new();
     for line in m.lines() {
@@ -605,19 +621,23 @@ pub fn read_devices() -> Vec<Device> {
         .filter_map(|(_, mnt)| {
             let p = PathBuf::from(&mnt);
             let u = disk_usage(&p)?;
-            let removable = mnt.starts_with("/run/media/");
+            let removable = mnt.starts_with("/run/media/") || mnt.starts_with("/media/");
             Some(Device {
                 label: if mnt == "/" {
                     "System".into()
-                } else if removable {
+                } else if removable || mnt.starts_with("/media/") {
                     file_name(&p)
                 } else {
                     mnt.clone()
                 },
                 pct: if u.total > 0 { u.used as f64 / u.total as f64 } else { 0.0 },
                 free: u.free,
+                total: u.total,
+                used: u.used,
                 path: p,
                 removable,
+                mounted: true,
+                id: String::new(),
             })
         })
         .collect();

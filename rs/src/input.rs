@@ -703,6 +703,11 @@ impl Win {
                 }
             }
             Some(Hit::Sort(k)) if ev.button() == 1 => self.set_sort(k, None),
+            Some(Hit::Device(p)) if ev.button() == 1 && double => self.navigate(&p, true, None),
+            Some(Hit::Device(p)) if ev.button() == 3 => self.side_menu(&Hit::Device(p), ev),
+            Some(Hit::Mount(id)) if ev.button() == 1 => self.mount_volume(&id),
+            Some(Hit::Mount(id)) if ev.button() == 3 => self.side_menu(&Hit::Mount(id), ev),
+            Some(Hit::Eject(p)) if ev.button() == 1 => self.eject(&p),
             _ => {}
         }
         glib::Propagation::Stop
@@ -772,6 +777,8 @@ impl Win {
                 self.side.queue_draw();
             }
             Hit::Eject(p) => self.eject(&p),
+            Hit::Mount(id) => self.mount_volume(&id),
+            Hit::ThisPC => self.open_this_pc(),
             Hit::Recent => self.open_recent(),
             Hit::Cloud(name) => {
                 let c = self.st().cloud.iter().find(|c| c.name == name).cloned();
@@ -786,7 +793,14 @@ impl Win {
 
     /// Sidebar rows the keyboard cursor can sit on, top to bottom (eject buttons are part of their drive row).
     fn side_rows(&self) -> Vec<(Hit, Rect)> {
-        self.side.st.borrow().hits.iter().filter(|(h, _)| !matches!(h, Hit::Eject(_))).cloned().collect()
+        self.side
+            .st
+            .borrow()
+            .hits
+            .iter()
+            .filter(|(h, r)| !matches!(h, Hit::Eject(_)) && !(matches!(h, Hit::Mount(_)) && r.2 < 100.0))
+            .cloned()
+            .collect()
     }
 
     /// On focus, keep the cursor where it was if that row still exists, else put it on the current location.
@@ -932,6 +946,11 @@ impl Win {
                 // Enter opens and moves on to the files; Right / Space open but stay in the sidebar.
                 let stay = !enter;
                 match &hit {
+                    Hit::Mount(id) => {
+                        let id = id.clone();
+                        self.mount_volume(&id);
+                    }
+                    Hit::ThisPC => self.open_this_pc(),
                     Hit::Recent => self.open_recent(),
                     Hit::Cloud(n) => {
                         let c = self.st().cloud.iter().find(|c| c.name == *n).cloned();

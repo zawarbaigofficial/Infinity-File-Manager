@@ -1,14 +1,72 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Palette + appearance. Colours are palette *slots*: a `Col` whose top byte
+//! is 0xff resolves through the active dark/light palette at paint time, so
+//! every existing `T1`/`BASE`/… call site follows the system theme without
+//! being rewritten. Literal `Col(0xrrggbb)` values stay literal (icon colours).
+
+use std::cell::Cell;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Col(pub u32);
 
+const SLOT: u32 = 0xff00_0000;
+const fn slot(i: u32) -> Col {
+    Col(SLOT | i)
+}
+
+thread_local! {
+    static DARK: Cell<bool> = const { Cell::new(true) };
+    static GLASS_MODE: Cell<bool> = const { Cell::new(false) };
+}
+
+pub fn set_dark(d: bool) {
+    DARK.with(|c| c.set(d));
+}
+pub fn dark() -> bool {
+    DARK.with(|c| c.get())
+}
+/// Transparent-glass is the optional secondary appearance; opaque is default.
+pub fn set_glass_mode(g: bool) {
+    GLASS_MODE.with(|c| c.set(g));
+}
+pub fn glass_mode() -> bool {
+    GLASS_MODE.with(|c| c.get())
+}
+/// Alpha for a full-window/band surface: opaque unless glass was chosen.
+pub fn surface_alpha(glass_alpha: f64) -> f64 {
+    if glass_mode() { glass_alpha } else { 1.0 }
+}
+
+// Slot order: CRUST MANTLE BASE SURFACE0 SURFACE1 SURFACE2 MAUVE LAVENDER
+// PINK BLUE SKY TEAL GREEN YELLOW PEACH RED MENU T1 T2 T3 SX_COM SX_TXT
+// TERM_FG BAND
+const DARK_PAL: [u32; 24] = [
+    0x11111b, 0x181825, 0x1e1e2e, 0x313244, 0x45475a, 0x585b70, 0xcba6f7, 0xb4befe,
+    0xf5c2e7, 0x89b4fa, 0x89dceb, 0x94e2d5, 0xa6e3a1, 0xf9e2af, 0xfab387, 0xf38ba8,
+    0x3f3d56, 0xeff1f5, 0xbac2de, 0x9399b2, 0x7f849c, 0xcdd6f4, 0xcdd6f4, 0x313244,
+];
+// Catppuccin Latte values, Win11-light surfaces (white menus, pale band).
+const LIGHT_PAL: [u32; 24] = [
+    0xdce0e8, 0xe6e9ef, 0xeff1f5, 0xccd0da, 0xbcc0cc, 0xacb0be, 0x8839ef, 0x7287fd,
+    0xea76cb, 0x1e66f5, 0x04a5e5, 0x179299, 0x40a02b, 0xdf8e1d, 0xfe640b, 0xd20f39,
+    0xffffff, 0x4c4f69, 0x5c5f77, 0x6c6f85, 0x8c8fa1, 0x4c4f69, 0x4c4f69, 0xe9ebf2,
+];
+
 impl Col {
+    pub fn value(self) -> u32 {
+        if self.0 & SLOT == SLOT {
+            let pal = if dark() { &DARK_PAL } else { &LIGHT_PAL };
+            pal.get((self.0 & 0xff) as usize).copied().unwrap_or(0xff00ff)
+        } else {
+            self.0
+        }
+    }
     pub fn rgb(self) -> (f64, f64, f64) {
-        let v = self.0;
+        let v = self.value();
         (((v >> 16) & 255) as f64 / 255.0, ((v >> 8) & 255) as f64 / 255.0, (v & 255) as f64 / 255.0)
     }
     pub fn hex(self) -> String {
-        format!("#{:06x}", self.0)
+        format!("#{:06x}", self.value())
     }
     pub fn mix(self, o: Col, t: f64) -> Col {
         let (a, b) = (self.rgb(), o.rgb());
@@ -25,47 +83,54 @@ impl Col {
     }
 }
 
-pub const CRUST: Col = Col(0x11111b);
-pub const MANTLE: Col = Col(0x181825);
-pub const BASE: Col = Col(0x1e1e2e);
-pub const SURFACE0: Col = Col(0x313244);
-pub const SURFACE1: Col = Col(0x45475a);
-pub const SURFACE2: Col = Col(0x585b70);
-pub const MAUVE: Col = Col(0xcba6f7);
-pub const LAVENDER: Col = Col(0xb4befe);
-pub const PINK: Col = Col(0xf5c2e7);
-pub const BLUE: Col = Col(0x89b4fa);
-pub const SKY: Col = Col(0x89dceb);
-pub const TEAL: Col = Col(0x94e2d5);
-pub const GREEN_: Col = Col(0xa6e3a1);
-pub const YELLOW_: Col = Col(0xf9e2af);
-pub const PEACH: Col = Col(0xfab387);
-pub const RED_: Col = Col(0xf38ba8);
-
-pub const MENU: Col = Col(0x3f3d56);
+pub const CRUST: Col = slot(0);
+pub const MANTLE: Col = slot(1);
+pub const BASE: Col = slot(2);
+pub const SURFACE0: Col = slot(3);
+pub const SURFACE1: Col = slot(4);
+pub const SURFACE2: Col = slot(5);
+pub const MAUVE: Col = slot(6);
+pub const LAVENDER: Col = slot(7);
+pub const PINK: Col = slot(8);
+pub const BLUE: Col = slot(9);
+pub const SKY: Col = slot(10);
+pub const TEAL: Col = slot(11);
+pub const GREEN_: Col = slot(12);
+pub const YELLOW_: Col = slot(13);
+pub const PEACH: Col = slot(14);
+pub const RED_: Col = slot(15);
+pub const MENU: Col = slot(16);
+pub const T1: Col = slot(17);
+pub const T2: Col = slot(18);
+pub const T3: Col = slot(19);
+pub const BAND: Col = slot(23);
 
 pub const GLASS: Col = BASE;
 pub const WASH: Col = MAUVE;
 pub const LINE: Col = LAVENDER;
 pub const ACC: Col = MAUVE;
-pub const T1: Col = Col(0xeff1f5);
-pub const T2: Col = Col(0xbac2de);
-pub const T3: Col = Col(0x9399b2);
 pub const AMBER: Col = YELLOW_;
 pub const RED: Col = RED_;
 pub const GREEN: Col = GREEN_;
 pub const VIOLET: Col = PINK;
 pub const WHITE: Col = Col(0xffffff);
 
-pub const UI: &str = "Adwaita Sans";
-pub const MONO: &str = "Adwaita Mono";
-pub const NERD: &str = "JetBrainsMono Nerd Font";
+// Font stacks with a guaranteed fallback (DejaVu ships in the ISO) instead of
+// silently falling back with different metrics when Adwaita is absent.
+pub const UI: &str = "Adwaita Sans, DejaVu Sans, sans-serif";
+pub const MONO: &str = "Adwaita Mono, DejaVu Sans Mono, monospace";
+/// Bundled subset icon font (rs/assets/fonts/, embedded in the binary and
+/// registered with fontconfig at startup) — never a system Nerd Font again.
+pub const ICON_FONT: &str = "Infinity File Icons";
+pub const NERD: &str = ICON_FONT;
 
+// Terminal ANSI colours stay literal/saturated in both modes; only the
+// foreground follows the palette (the terminal sits on the window surface).
 pub const TERM_PALETTE: [Col; 16] = [
-    SURFACE1, RED_, GREEN_, YELLOW_, BLUE, PINK, TEAL, Col(0xbac2de),
-    SURFACE2, RED_, GREEN_, YELLOW_, BLUE, PINK, TEAL, Col(0xa6adc8),
+    Col(0x45475a), Col(0xf38ba8), Col(0xa6e3a1), Col(0xf9e2af), Col(0x89b4fa), Col(0xf5c2e7), Col(0x94e2d5), Col(0xbac2de),
+    Col(0x585b70), Col(0xf38ba8), Col(0xa6e3a1), Col(0xf9e2af), Col(0x89b4fa), Col(0xf5c2e7), Col(0x94e2d5), Col(0xa6adc8),
 ];
-pub const TERM_FG: Col = Col(0xcdd6f4);
+pub const TERM_FG: Col = slot(22);
 
 pub const IC_BLUE: Col = Col(0x72a7fb);
 pub const IC_GREEN: Col = Col(0x5ccf8a);
@@ -106,14 +171,14 @@ pub fn place_col(label: &str) -> Col {
 pub const SX_KW: Col = MAUVE;
 pub const SX_STR: Col = GREEN_;
 pub const SX_NUM: Col = PEACH;
-pub const SX_COM: Col = Col(0x7f849c);
+pub const SX_COM: Col = slot(20);
 pub const SX_CALL: Col = BLUE;
 pub const SX_TYPE: Col = YELLOW_;
 pub const SX_OP: Col = SKY;
-pub const SX_TXT: Col = Col(0xcdd6f4);
+pub const SX_TXT: Col = slot(21);
 
 const CSS_TPL: &str = r#"
-window.infinity-file-manager, window.infinity-file-manager > * { background: transparent; }
+window.infinity-file-manager, window.infinity-file-manager > * { background: {WINBG}; }
 .infinity-paned > separator { background: {T1@0.07}; background-image: none; border: none;
                            box-shadow: none; min-height: 1px; margin: 0; }
 .infinity-paned > separator:hover { background-color: {MAUVE@0.45}; }
@@ -124,7 +189,7 @@ window.infinity-file-manager, window.infinity-file-manager > * { background: tra
 
 entry.infinity-search, entry.infinity-loc {
     background: {BASE@0.55}; background-image: none; color: {T1}; border: 1px solid {T1@0.09};
-    border-radius: 7px; box-shadow: none; font-family: '{UI}'; font-size: 13px;
+    border-radius: 7px; box-shadow: none; font-family: {UICSS}; font-size: 13px;
     padding: 0 10px; min-height: 32px; caret-color: {MAUVE}; }
 entry.infinity-search:hover { border-color: {T1@0.15}; }
 entry.infinity-search:focus, entry.infinity-loc:focus {
@@ -133,10 +198,10 @@ entry.infinity-search image { color: {T2@0.6}; }
 entry.infinity-search selection, entry.infinity-loc selection { background-color: {MAUVE@0.40}; color: {T1}; }
 
 .infinity-pick { background: {MAUVE@0.16}; border: 1px solid {MAUVE@0.35}; border-radius: 10px; padding: 7px 10px; }
-.infinity-pick label { color: {T1}; font-family: '{UI}'; font-size: 12px; }
+.infinity-pick label { color: {T1}; font-family: {UICSS}; font-size: 12px; }
 .infinity-pick label.dim { color: {T2@0.7}; }
 .infinity-pick button { background: {S0}; background-image: none; color: {T1}; border: none; border-radius: 7px;
-                     box-shadow: none; padding: 4px 14px; font-family: '{UI}'; font-size: 12px; }
+                     box-shadow: none; padding: 4px 14px; font-family: {UICSS}; font-size: 12px; }
 .infinity-pick button:hover { background: {S1}; }
 .infinity-pick button.suggested-action { background: {MAUVE}; color: {BASE}; font-weight: 600; }
 .infinity-pick button.suggested-action:hover { background: {LAV}; }
@@ -144,10 +209,10 @@ entry.infinity-search selection, entry.infinity-loc selection { background-color
 menu, .context-menu { background-color: {MENU@0.97}; border: 1px solid {MAUVE@0.18}; border-radius: 12px;
                       padding: 6px; box-shadow: 0 6px 22px {CRUST@0.55}; }
 menu menuitem { color: {T1}; padding: 6px 10px; border-radius: 6px; margin: 1px 0;
-                font-family: '{UI}'; font-size: 12px; }
+                font-family: {UICSS}; font-size: 12px; }
 menu menuitem:hover { background-color: {MAUVE@0.20}; }
 menu menuitem:disabled label { color: {T1@0.35}; }
-menu menuitem .accel { color: {T1@0.42}; font-family: '{MONO}'; font-size: 10px; }
+menu menuitem .accel { color: {T1@0.42}; font-family: {MONOCSS}; font-size: 10px; }
 menu separator { background-color: {T1@0.09}; margin: 5px 4px; min-height: 1px; }
 menu arrow { color: {T1@0.5}; }
 
@@ -155,9 +220,9 @@ menu arrow { color: {T1@0.5}; }
 .infinity-dialog headerbar, .infinity-dialog .titlebar { background: {MANTLE}; background-image: none;
                                                     border: none; box-shadow: none; color: {T1}; }
 .infinity-dialog headerbar .title { color: {T1}; font-weight: 600; }
-.infinity-dialog label { color: {T1}; font-family: '{UI}'; }
+.infinity-dialog label { color: {T1}; font-family: {UICSS}; }
 .infinity-dialog label.dim { color: {T2@0.65}; }
-.infinity-dialog label.heading { color: {T2@0.65}; font-family: '{MONO}'; font-size: 10px;
+.infinity-dialog label.heading { color: {T2@0.65}; font-family: {MONOCSS}; font-size: 10px;
                               letter-spacing: 1.5px; }
 .infinity-dialog label.err { color: {RED}; }
 .infinity-dialog button label { color: inherit; }
@@ -183,7 +248,7 @@ menu arrow { color: {T1@0.5}; }
                                                            border-color: {MAUVE}; color: {BASE}; }
 .infinity-dialog combobox button, .infinity-dialog combobox { color: {T1}; }
 .infinity-dialog scrolledwindow { border: 1px solid {T1@0.08}; border-radius: 8px; }
-.infinity-dialog treeview.view { background: {MANTLE}; color: {T1}; font-family: '{UI}'; }
+.infinity-dialog treeview.view { background: {MANTLE}; color: {T1}; font-family: {UICSS}; }
 .infinity-dialog treeview.view:selected { background: {MAUVE@0.28}; color: {T1}; }
 .infinity-dialog treeview.view header button { background: {BASE}; border-radius: 0; color: {T2}; }
 .infinity-dialog separator { background: {T1@0.08}; min-height: 1px; }
@@ -208,8 +273,9 @@ pub fn css() -> String {
             "T1" => T1.hex(),
             "T2" => T2.hex(),
             "MENU" => MENU.hex(),
-            "UI" => UI.to_string(),
-            "MONO" => MONO.to_string(),
+            "UICSS" => "'Adwaita Sans','DejaVu Sans',sans-serif".to_string(),
+            "MONOCSS" => "'Adwaita Mono','DejaVu Sans Mono',monospace".to_string(),
+            "WINBG" => if glass_mode() { "transparent".to_string() } else { BASE.hex() },
             _ => return None,
         })
     };
@@ -247,6 +313,9 @@ pub fn css() -> String {
                 };
                 match (alpha, col(name)) {
                     (Some(a), Some(c)) => {
+                        // Opaque appearance: window-level surfaces (entries,
+                        // menus) must not be translucent either.
+                        let a = if !glass_mode() && matches!(name, "BASE" | "MANTLE" | "MENU" | "CRUST") { "1" } else { a };
                         let (r, g, b) = c.rgb();
                         out.push_str(&format!(
                             "rgba({},{},{},{})",
@@ -268,4 +337,33 @@ pub fn css() -> String {
     }
     out.push_str(rest);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn palette_slots_follow_dark_light() {
+        set_dark(true);
+        assert_eq!(BASE.hex(), "#1e1e2e");
+        assert_eq!(T1.hex(), "#eff1f5");
+        set_dark(false);
+        assert_eq!(BASE.hex(), "#eff1f5");
+        assert_eq!(T1.hex(), "#4c4f69");
+        assert_eq!(MENU.hex(), "#ffffff");
+        set_dark(true);
+        // Literal colours never change with the palette.
+        assert_eq!(WHITE.hex(), "#ffffff");
+        assert_eq!(IC_BLUE.hex(), "#72a7fb");
+    }
+
+    #[test]
+    fn opaque_is_default_surface() {
+        set_glass_mode(false);
+        assert_eq!(surface_alpha(0.24), 1.0);
+        set_glass_mode(true);
+        assert_eq!(surface_alpha(0.24), 0.24);
+        set_glass_mode(false);
+    }
 }

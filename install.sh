@@ -82,6 +82,7 @@ if (( SYSTEM )); then
     BIN="$DESTDIR$PREFIX/bin"
     APPS="$DESTDIR$PREFIX/share/applications"
     ICON_DIR="$DESTDIR$PREFIX/share/icons/hicolor/scalable/apps"
+    FONT_DIR="$DESTDIR$PREFIX/share/fonts/truetype/infinity-file-manager"
     DBUS="$DESTDIR$PREFIX/share/dbus-1/services"
     MIMEAPPS="$DESTDIR/etc/xdg/mimeapps.list"
     EXE_PATH="$PREFIX/bin/infinity-file-manager"
@@ -112,7 +113,7 @@ Type=Application
 Version=1.0
 Name=Infinity File Manager
 GenericName=File Manager
-Comment=Glass file manager for Infinity OS with a native terminal
+Comment=File manager for Infinity OS with a native terminal
 Exec=$EXE %U
 Icon=$ICON
 Terminal=false
@@ -147,9 +148,21 @@ system_install() {
         exit 1
     fi
 
-    install -d "$BIN" "$APPS" "$ICON_DIR" "$DBUS" "$(dirname "$MIMEAPPS")"
+    install -d "$BIN" "$APPS" "$ICON_DIR" "$DBUS" "$FONT_DIR" "$(dirname "$MIMEAPPS")"
     install -m 755 "$src" "$BIN/infinity-file-manager"
     install -m 644 "$HERE/infinity-file-manager.svg" "$ICON_DIR/infinity-file-manager.svg"
+    # Bundled icon font (also embedded in the binary; installed system-wide
+    # so fontconfig and other apps can resolve "Infinity File Icons").
+    if command -v base64 >/dev/null 2>&1; then
+        base64 -d "$HERE/rs/assets/fonts/InfinityFileIcons.ttf.b64" > "$FONT_DIR/InfinityFileIcons.ttf"
+        chmod 644 "$FONT_DIR/InfinityFileIcons.ttf"
+    else
+        echo "  note: base64 not found; icon font stays embedded in the binary only"
+    fi
+    install -m 644 "$HERE/rs/assets/fonts/LICENSE" "$FONT_DIR/LICENSE"
+    if [[ -z "$DESTDIR" ]] && command -v fc-cache >/dev/null 2>&1; then
+        fc-cache -f "$FONT_DIR" >/dev/null 2>&1 || true
+    fi
     desktop > "$APPS/$DESKTOP"
     printf '[D-BUS Service]\nName=%s\nExec=%s --service\n' "$SERVICE" "$EXE" \
         > "$DBUS/$SERVICE.service"
@@ -179,6 +192,7 @@ system_install() {
     echo "  binary  : ${BIN#"$shown"}/infinity-file-manager"
     echo "  desktop : ${APPS#"$shown"}/$DESKTOP"
     echo "  icon    : ${ICON_DIR#"$shown"}/infinity-file-manager.svg"
+    echo "  font    : ${FONT_DIR#"$shown"}/InfinityFileIcons.ttf"
     echo "  D-Bus   : ${DBUS#"$shown"}/$SERVICE.service"
     echo "  default : inode/directory in ${MIMEAPPS#"$shown"}"
     if (( removed > 0 )); then
@@ -195,7 +209,10 @@ system_uninstall() {
     rm -f "$BIN/infinity-file-manager" \
         "$APPS/$DESKTOP" \
         "$ICON_DIR/infinity-file-manager.svg" \
+        "$FONT_DIR/InfinityFileIcons.ttf" \
+        "$FONT_DIR/LICENSE" \
         "$DBUS/$SERVICE.service"
+    rmdir "$FONT_DIR" 2>/dev/null || true
     edit_default_key ""
     if command -v update-desktop-database >/dev/null 2>&1; then
         update-desktop-database "$APPS" 2>/dev/null || true
@@ -278,7 +295,12 @@ if (( UNINSTALL )); then
             fi
         done < "$MASKED"
     fi
-    rm -f "$DBUS/org.freedesktop.FileManager1.service" "$APPS/$DESKTOP" "$HERE/$DESKTOP" "$BIN/infinity-file-manager" "$STATE" "$MASKED"
+    rm -f "$DBUS/org.freedesktop.FileManager1.service" "$APPS/$DESKTOP" "$HERE/$DESKTOP" "$BIN/infinity-file-manager" "$STATE" "$MASKED" \
+        "$DATA/fonts/infinity-file-manager/InfinityFileIcons.ttf" "$DATA/fonts/infinity-file-manager/LICENSE"
+    rmdir "$DATA/fonts/infinity-file-manager" 2>/dev/null || true
+    if command -v fc-cache >/dev/null 2>&1; then
+        fc-cache -f "$DATA/fonts" >/dev/null 2>&1 || true
+    fi
     rmdir "$STATE_DIR" 2>/dev/null || true
     if command -v update-desktop-database >/dev/null 2>&1; then
         update-desktop-database "$APPS" 2>/dev/null || true
@@ -288,8 +310,16 @@ if (( UNINSTALL )); then
     exit 0
 fi
 
-mkdir -p "$APPS" "$DBUS" "$BIN" "$STATE_DIR"
+mkdir -p "$APPS" "$DBUS" "$BIN" "$STATE_DIR" "$DATA/fonts/infinity-file-manager"
 chmod +x "$HERE/infinity-file-manager"
+if command -v base64 >/dev/null 2>&1; then
+    base64 -d "$HERE/rs/assets/fonts/InfinityFileIcons.ttf.b64" > "$DATA/fonts/infinity-file-manager/InfinityFileIcons.ttf"
+    chmod 644 "$DATA/fonts/infinity-file-manager/InfinityFileIcons.ttf"
+fi
+install -m 644 "$HERE/rs/assets/fonts/LICENSE" "$DATA/fonts/infinity-file-manager/LICENSE"
+if command -v fc-cache >/dev/null 2>&1; then
+    fc-cache -f "$DATA/fonts/infinity-file-manager" >/dev/null 2>&1 || true
+fi
 
 if [[ ! -s "$STATE" ]]; then
     prev="$(folder_default)"

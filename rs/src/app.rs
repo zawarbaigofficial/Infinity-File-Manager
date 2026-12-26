@@ -24,6 +24,7 @@ thread_local! {
     static SERVICE: RefCell<bool> = const { RefCell::new(false) };
     static SERVICE_HOLD: RefCell<Option<gio::ApplicationHoldGuard>> = const { RefCell::new(None) };
     static PICK: RefCell<Option<(PathBuf, PathBuf)>> = const { RefCell::new(None) };
+    static CSS: RefCell<Option<gtk::CssProvider>> = const { RefCell::new(None) };
 }
 
 fn bytes_arg(v: &glib::Variant) -> Option<PathBuf> {
@@ -68,13 +69,18 @@ pub fn run() -> glib::ExitCode {
 
     app.connect_startup(|app| {
         APP.with(|a| *a.borrow_mut() = Some(app.clone()));
+        sys::register_icon_font();
+        sys::apply_appearance();
         let css = gtk::CssProvider::new();
         let _ = css.load_from_data(crate::theme::css().as_bytes());
         if let Some(screen) = gdk::Screen::default() {
             gtk::StyleContext::add_provider_for_screen(&screen, &css, gtk::STYLE_PROVIDER_PRIORITY_USER);
         }
+        CSS.with(|c| *c.borrow_mut() = Some(css));
         if let Some(s) = gtk::Settings::default() {
-            s.set_gtk_application_prefer_dark_theme(true);
+            // Follow the system mode instead of forcing dark: dialogs and
+            // other GTK widgets then match the palette we paint with.
+            s.set_gtk_application_prefer_dark_theme(crate::theme::dark());
         }
         own_file_manager_name();
         let act = gio::SimpleAction::new("pick-folder", Some(glib::VariantTy::new("(ss)").unwrap()));
@@ -178,4 +184,22 @@ fn fm1_open(method: &str, uris: Vec<String>) {
         _ => {}
     }
     let _ = Duration::ZERO;
+}
+
+/// Re-apply appearance/theme after a Settings change: palette slots make the
+/// cairo painting follow immediately; CSS and GTK's dark flag need a reload,
+/// and every window repaints.
+pub fn reload_appearance() {
+    sys::apply_appearance();
+    CSS.with(|c| {
+        if let Some(css) = c.borrow().as_ref() {
+            let _ = css.load_from_data(crate::theme::css().as_bytes());
+        }
+    });
+    if let Some(s) = gtk::Settings::default() {
+        s.set_gtk_application_prefer_dark_theme(crate::theme::dark());
+    }
+    for w in win::windows() {
+        w.window.queue_draw();
+    }
 }

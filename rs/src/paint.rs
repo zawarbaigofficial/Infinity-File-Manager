@@ -36,12 +36,16 @@ fn round_seg(cr: &Context, x: f64, y0: f64, w: f64, y1: f64, ru: f64, rd: f64) {
 
 impl Win {
     pub fn draw_bg(&self, cr: &Context) {
+        // Opaque Windows 11-style surface by default; only the optional
+        // glass appearance lets the wallpaper through.
         cr.set_operator(gtk::cairo::Operator::Source);
-        setc(cr, GLASS, cfg_get(|c| c.glass));
+        setc(cr, GLASS, surface_alpha(cfg_get(|c| c.glass)));
         let _ = cr.paint();
         cr.set_operator(gtk::cairo::Operator::Over);
-        setc(cr, WASH, 0.035);
-        let _ = cr.paint();
+        if glass_mode() {
+            setc(cr, WASH, 0.035);
+            let _ = cr.paint();
+        }
     }
 
     pub fn draw_pane(self: &Rc<Self>, pane: &Pane, cr: &Context) {
@@ -88,7 +92,7 @@ impl Win {
 
     fn render_header(&self, s: &mut S, pt: &Pt, w: f64, h: f64, hits: &mut Vec<(Hit, Rect)>, hover: &Option<Hit>) {
         let cr = pt.cr;
-        setc(cr, BAND, BAND_A);
+        setc(cr, BAND, band_a());
         cr.rectangle(0.0, TAB_H, w, h - TAB_H);
         fill(cr);
         hline(cr, 0.0, w, h - 1.0, 0.08, T1);
@@ -110,11 +114,11 @@ impl Win {
             let on = matches!(hover, Some(Hit::Tab(j)) | Some(Hit::TabX(j)) if *j == i);
             if act {
                 tab_shape(cr, x + 1.0, ty, tw - 2.0, th, 9.0, 8.0);
-                setc(cr, BAND, BAND_A);
+                setc(cr, BAND, band_a());
                 fill(cr);
             } else if shown {
                 rrect(cr, x + 4.0, ty + 2.0, tw - 8.0, th - 8.0, 7.0);
-                setc(cr, BAND, BAND_A * if on { 0.9 } else { 0.6 });
+                setc(cr, BAND, band_a() * if on { 0.9 } else { 0.6 });
                 fill(cr);
             } else if on {
                 rrect(cr, x + 4.0, ty + 2.0, tw - 8.0, th - 8.0, 7.0);
@@ -224,8 +228,7 @@ impl Win {
         };
         let mut cx = x + chevron(hits, x, None);
         if let Some(v) = t.virt.as_ref().filter(|v| !v.search) {
-            let _ = v;
-            let (tw, _) = pt.text(cx + pad, y, "Recent files").px(13.0).vbox(h).go();
+            let (tw, _) = pt.text(cx + pad, y, if v.pc { "This PC" } else { "Recent files" }).px(13.0).vbox(h).go();
             cx += tw + pad;
             hits.push((Hit::Loc, (cx, y, (x + w - cx).max(0.0), h)));
             return;
@@ -369,9 +372,90 @@ impl Win {
         };
         s.canvas_focus = da.has_focus();
         let pt = Pt::new(cr);
+        if s.t().virt.as_ref().map(|v| v.pc).unwrap_or(false) {
+            self.draw_this_pc(&mut s, &pt, w, h);
+            return;
+        }
         match s.mode() {
             Mode::Details => self.draw_details(&mut s, &pt, w, h),
             m => self.draw_tiles(&mut s, &pt, w, h, m),
+        }
+    }
+
+    /// This PC main view: one Windows 11-style card per disk with a storage
+    /// usage bar; unmounted volumes get a Mount button.
+    fn draw_this_pc(&self, s: &mut S, pt: &Pt, w: f64, h: f64) {
+        let cr = pt.cr;
+        let hov = s.hover.clone();
+        pt.text(24.0, 18.0, "This PC").px(17.0).wt(600).go();
+        pt.text(24.0, 44.0, "Devices and drives").col(T3).px(12.5).go();
+        if s.devices.is_empty() {
+            pt.glyph(w / 2.0, h * 0.36, G_PC, T3, 52.0).a(0.55).go();
+            pt.text(w / 2.0, h * 0.36 + 72.0, "No disks found").px(15.0).wt(600).center().go();
+            pt.text(w / 2.0, h * 0.36 + 98.0, "Connect a USB drive or check that udisks2 is running").col(T3).px(12.5).center().maxw(w - 40.0).go();
+            return;
+        }
+        let cols = if w > 980.0 { 3 } else if w > 640.0 { 2 } else { 1 };
+        let gap = 14.0;
+        let cw = (w - 48.0 - gap * (cols as f64 - 1.0)) / cols as f64;
+        let ch = 108.0;
+        let scroll = s.t().scroll;
+        for (i, d) in s.devices.clone().iter().enumerate() {
+            let x = 24.0 + (i % cols) as f64 * (cw + gap);
+            let y = 76.0 + (i / cols) as f64 * (ch + gap) - scroll;
+            if y + ch < 0.0 || y > h {
+                continue;
+            }
+            let on = matches!(&hov, Some(Hit::Device(p)) if d.mounted && *p == d.path)
+                || matches!(&hov, Some(Hit::Mount(id)) if *id == d.id)
+                || matches!(&hov, Some(Hit::Eject(p)) if d.mounted && *p == d.path);
+            rrect(cr, x + 0.5, y + 0.5, cw - 1.0, ch - 1.0, 10.0);
+            setc(cr, T1, if on { 0.075 } else { 0.04 });
+            fill_p(cr);
+            setc(cr, T1, if on { 0.16 } else { 0.08 });
+            cr.set_line_width(1.0);
+            stroke(cr);
+            pt.glyph(x + 34.0, y + 14.0, if d.removable { G_USB } else { G_DISK }, if d.mounted { IC_BLUE } else { T3 }, 30.0).vbox(40.0).go();
+            let mut rw = 0.0;
+            if d.mounted && d.removable {
+                let eon = hov == Some(Hit::Eject(d.path.clone()));
+                if eon {
+                    cr.arc(x + cw - 24.0, y + 24.0, 12.0, 0.0, 2.0 * PI);
+                    setc(cr, T1, 0.10);
+                    fill(cr);
+                }
+                pt.glyph(x + cw - 24.0, y + 12.0, G_EJECT, T1, 15.0).vbox(24.0).a(if eon { 0.9 } else { 0.5 }).go();
+                s.hits.push((Hit::Eject(d.path.clone()), (x + cw - 38.0, y + 10.0, 28.0, 28.0)));
+                rw = 34.0;
+            }
+            pt.text(x + 64.0, y + 14.0, &d.label)
+                .px(13.5)
+                .wt(600)
+                .vbox(24.0)
+                .maxw((cw - 64.0 - 16.0 - rw).max(30.0))
+                .go();
+            if d.mounted {
+                let col = if d.pct > 0.9 { RED } else if d.pct > 0.75 { AMBER } else { IC_BLUE };
+                bar(cr, x + 64.0, y + 46.0, cw - 64.0 - 18.0, d.pct, col, 6.0);
+                let info = if d.total > 0 {
+                    format!("{} free of {}", hsize(d.free), hsize(d.total))
+                } else {
+                    format!("{} free", hsize(d.free))
+                };
+                pt.text(x + 64.0, y + 58.0, &info).col(T2).px(11.5).maxw(cw - 82.0).go();
+                pt.text(x + 64.0, y + 76.0, &pretty(&d.path)).col(T3).px(11.0).font(MONO).maxw(cw - 82.0).go();
+                s.hits.push((Hit::Device(d.path.clone()), (x, y, cw, ch)));
+            } else {
+                let info = if d.total > 0 { format!("Not mounted · {}", hsize(d.total)) } else { "Not mounted".to_string() };
+                pt.text(x + 64.0, y + 42.0, &info).col(T3).px(11.5).maxw(cw - 82.0).go();
+                let mon = matches!(&hov, Some(Hit::Mount(id)) if *id == d.id);
+                let (bw, bh) = (72.0, 28.0);
+                rrect(cr, x + 64.0, y + 64.0, bw, bh, 7.0);
+                setc(cr, ACC, if mon { 0.30 } else { 0.18 });
+                fill(cr);
+                pt.text(x + 64.0 + bw / 2.0, y + 64.0, "Mount").col(ACC).px(12.0).wt(600).center().vbox(bh).go();
+                s.hits.push((Hit::Mount(d.id.clone()), (x, y, cw, ch)));
+            }
         }
     }
 
@@ -385,7 +469,7 @@ impl Win {
         let (x0, y0, bw, bh) = (8.0, 5.0, w - 16.0, h - 7.0);
         if act {
             rrect(cr, x0, y0, bw, bh, 8.0);
-            setc(cr, BAND, BAND_A);
+            setc(cr, BAND, band_a());
             fill(cr);
             rrect(cr, x0 + 6.0, y0 + bh / 2.0 - 7.0, 3.0, 14.0, 1.5);
             setc(cr, ACC, 0.95);
@@ -839,9 +923,13 @@ impl Win {
         if s.busy() {
             seg(&mut x, if v.as_ref().map(|v| v.search).unwrap_or(false) { "Searching…" } else { "Loading…" }, T2, UI, 12.0);
         } else {
-            let word = if v.as_ref().map(|v| v.search).unwrap_or(false) { "result" } else { "item" };
-            let of = if t.filter.is_empty() { String::new() } else { format!(" of {}", t.all.len()) };
-            seg(&mut x, &(plural(n, word) + &of), T2, UI, 12.0);
+            if v.as_ref().map(|v| v.pc).unwrap_or(false) {
+                seg(&mut x, &plural(s.devices.len(), "drive"), T2, UI, 12.0);
+            } else {
+                let word = if v.as_ref().map(|v| v.search).unwrap_or(false) { "result" } else { "item" };
+                let of = if t.filter.is_empty() { String::new() } else { format!(" of {}", t.all.len()) };
+                seg(&mut x, &(plural(n, word) + &of), T2, UI, 12.0);
+            }
         }
         let sel = s.selection();
         if !sel.is_empty() {
@@ -1017,7 +1105,7 @@ impl Win {
         };
         let plain = |hit: Hit, label: &'static str, glyph: &'static str, col: Col, active: bool| Row { hit, label, glyph, col, active, depth: 0.0, right: None, rcol: T3, pin: false, icon: None };
         let home = model::home();
-        let rec = s.t().virt.as_ref().map(|v| !v.search).unwrap_or(false);
+        let rec = s.t().virt.as_ref().map(|v| !v.search && !v.pc).unwrap_or(false);
         row(&mut y, hits, plain(Hit::Place(home.clone()), "Home", G_HOME, place_col("Home"), is_here(&home)));
         let mut r = plain(Hit::Recent, "Recent", G_RECENT, place_col("Recent"), rec);
         if s.badges.recent > 0 && !rec {
@@ -1036,42 +1124,79 @@ impl Win {
             row(&mut y, hits, Row { hit: Hit::Bookmark(path.clone()), label, glyph: G_FOLDER, col: FOLDER_BOT, active: is_here(path), depth: 0.0, right: None, rcol: T3, pin: true, icon: None });
         }
         sep(&mut y);
-        if section(&mut y, hits, "pc", "This PC", G_PC, place_col("This PC")) {
-            for d in &s.devices {
-                let rh = 48.0;
-                let active = is_here(&d.path);
-                let on = matches!(hover, Some(Hit::Device(p)) | Some(Hit::Eject(p)) if *p == d.path);
-                bg(y, rh, active, on);
-                let dx = ind;
-                pt.glyph(ix + dx, y + 5.0, if d.removable { G_USB } else { G_DISK }, T2, 16.0).vbox(24.0).go();
-                let mut rw = 0.0;
-                if d.removable {
-                    let eon = *hover == Some(Hit::Eject(d.path.clone()));
-                    if eon {
-                        cr.arc(w - 28.0, y + 17.0, 11.0, 0.0, 2.0 * PI);
-                        setc(cr, T1, 0.10);
+        {
+            // "This PC" header: chevron collapses, the label opens the
+            // disks view in the main pane.
+            let open = !cfg_get(|c| c.collapsed.iter().any(|k| k == "pc"));
+            let rh = 32.0;
+            let pc_here = s.t().virt.as_ref().map(|v| v.pc).unwrap_or(false);
+            let on = matches!(hover, Some(Hit::Section("pc")) | Some(Hit::ThisPC));
+            bg(y, rh, pc_here, on);
+            pt.glyph(18.0, y, if open { G_CHEV_D } else { G_CHEV_R }, T2, 13.0).vbox(rh).a(0.7).go();
+            pt.glyph(ix, y, G_PC, place_col("This PC"), 16.0).vbox(rh).go();
+            pt.text(lx, y, "This PC").px(13.0).wt(if pc_here { 500 } else { 400 }).vbox(rh).a(if on || pc_here { 1.0 } else { 0.86 }).go();
+            hits.push((Hit::Section("pc"), (8.0, y, 22.0, rh)));
+            hits.push((Hit::ThisPC, (30.0, y, w - 39.0, rh)));
+            y += rh + 2.0;
+            if open {
+                for d in &s.devices {
+                    let hit_at = hits.len();
+                    let rh = 52.0;
+                    let active = d.mounted && is_here(&d.path);
+                    let on = matches!(hover, Some(Hit::Device(p)) | Some(Hit::Eject(p)) if d.mounted && *p == d.path)
+                        || matches!(hover, Some(Hit::Mount(id)) if *id == d.id);
+                    bg(y, rh, active, on);
+                    let dx = ind;
+                    pt.glyph(ix + dx, y + 4.0, if d.removable { G_USB } else { G_DISK }, T2, 16.0).vbox(24.0).go();
+                    let mut rw = 0.0;
+                    if d.mounted && d.removable {
+                        let eon = *hover == Some(Hit::Eject(d.path.clone()));
+                        if eon {
+                            cr.arc(w - 28.0, y + 16.0, 11.0, 0.0, 2.0 * PI);
+                            setc(cr, T1, 0.10);
+                            fill(cr);
+                        }
+                        pt.glyph(w - 28.0, y + 4.0, G_EJECT, T1, 14.0).vbox(24.0).a(if eon { 0.9 } else { 0.5 }).go();
+                        hits.push((Hit::Eject(d.path.clone()), (w - 40.0, y + 4.0, 24.0, 24.0)));
+                        rw = 28.0;
+                    } else if !d.mounted {
+                        let mon = matches!(hover, Some(Hit::Mount(id)) if *id == d.id);
+                        let (bw, bh) = (52.0, 22.0);
+                        rrect(cr, w - 16.0 - bw, y + 5.0, bw, bh, 6.0);
+                        setc(cr, ACC, if mon { 0.28 } else { 0.16 });
                         fill(cr);
+                        pt.text(w - 16.0 - bw / 2.0, y + 5.0, "Mount").col(ACC).px(11.5).wt(600).center().vbox(bh).go();
+                        hits.push((Hit::Mount(d.id.clone()), (w - 16.0 - bw, y + 5.0, bw, bh)));
+                        rw = bw + 8.0;
                     }
-                    pt.glyph(w - 28.0, y + 5.0, G_EJECT, T1, 14.0).vbox(24.0).a(if eon { 0.9 } else { 0.5 }).go();
-                    hits.push((Hit::Eject(d.path.clone()), (w - 40.0, y + 5.0, 24.0, 24.0)));
-                    rw = 28.0;
+                    pt.text(lx + dx, y + 4.0, &d.label)
+                        .px(13.0)
+                        .wt(if active { 500 } else { 400 })
+                        .vbox(24.0)
+                        .maxw((w - lx - dx - 26.0 - rw).max(30.0))
+                        .a(if active || on { 1.0 } else { 0.86 })
+                        .go();
+                    if d.mounted {
+                        let col = if d.pct > 0.9 { RED } else if d.pct > 0.75 { AMBER } else { IC_BLUE };
+                        bar(cr, lx + dx, y + 30.0, w - lx - dx - 20.0, d.pct, col, 4.0);
+                        let info = if d.total > 0 {
+                            format!("{} free of {}", hsize(d.free), hsize(d.total))
+                        } else {
+                            format!("{} free", hsize(d.free))
+                        };
+                        pt.text(lx + dx, y + 35.0, &info).col(T3).px(10.5).vbox(15.0).maxw(w - lx - dx - 20.0).go();
+                        hits.insert(hit_at, (Hit::Device(d.path.clone()), (8.0, y, w - 17.0, rh)));
+                    } else {
+                        let info = if d.total > 0 { format!("Not mounted · {}", hsize(d.total)) } else { "Not mounted".to_string() };
+                        pt.text(lx + dx, y + 28.0, &info).col(T3).px(10.5).vbox(15.0).maxw(w - lx - dx - 20.0).go();
+                        hits.insert(hit_at, (Hit::Mount(d.id.clone()), (8.0, y, w - 17.0, rh)));
+                    }
+                    y += rh + 2.0;
                 }
-                let free = format!("{} free", hsize(d.free));
-                let fw = pt.w(&free, 11.0);
-                pt.text(lx + dx, y + 5.0, &d.label)
-                    .px(13.0)
-                    .wt(if active { 500 } else { 400 })
-                    .vbox(24.0)
-                    .maxw(w - lx - dx - 26.0 - rw - fw)
-                    .a(if active || on { 1.0 } else { 0.86 })
-                    .go();
-                if !d.removable {
-                    pt.text(w - 20.0, y + 5.0, &free).col(T3).px(11.0).right().vbox(24.0).go();
+                if s.devices.is_empty() {
+                    pt.text(lx + ind, y, "No disks found").col(T3).px(12.0).vbox(28.0).go();
+                    y += 30.0;
                 }
-                let col = if d.pct > 0.9 { RED } else if d.pct > 0.75 { AMBER } else { IC_BLUE };
-                bar(cr, lx + dx, y + 33.0, w - lx - dx - 20.0, d.pct, col, 4.0);
-                hits.push((Hit::Device(d.path.clone()), (8.0, y, w - 17.0, rh)));
-                y += rh + 2.0;
             }
         }
         if (!s.network.is_empty() || !s.cloud.is_empty()) && section(&mut y, hits, "net", "Network", G_NET, place_col("Network")) {
@@ -1178,7 +1303,12 @@ impl Win {
             }
         }
         y += sz + 18.0;
-        y = Win::pv_name(pt, x, y, cw, &label, Some(&plural(t.view.len(), "item")));
+        let sub = if t.virt.as_ref().map(|v| v.pc).unwrap_or(false) {
+            plural(s.devices.len(), "drive")
+        } else {
+            plural(t.view.len(), "item")
+        };
+        y = Win::pv_name(pt, x, y, cw, &label, Some(&sub));
         y += 14.0;
         rrect(cr, x + 0.5, y + 0.5, cw - 1.0, 50.0, 8.0);
         setc(cr, T1, 0.04);

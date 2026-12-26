@@ -27,8 +27,10 @@ pub const CMD_H: f64 = 46.0;
 pub const HEAD_H: f64 = TAB_H + ADDR_H + CMD_H;
 pub const STATUS_H: f64 = 32.0;
 pub const SEARCH_W: f64 = 300.0;
-pub const BAND: Col = SURFACE0;
-pub const BAND_A: f64 = 0.34;
+/// Header/tab band alpha: solid in the opaque default, translucent in glass.
+pub fn band_a() -> f64 {
+    surface_alpha(0.34)
+}
 pub const CAP_H: f64 = 34.0;
 pub const CAP_X_W: f64 = 40.0;
 
@@ -101,6 +103,9 @@ pub enum Hit {
     Bookmark(PathBuf),
     Device(PathBuf),
     Eject(PathBuf),
+    /// Mount an unmounted volume by GIO id.
+    Mount(String),
+    ThisPC,
     Net(PathBuf),
     Recent,
     Cloud(String),
@@ -114,6 +119,8 @@ pub enum Hit {
 #[derive(Clone, Debug)]
 pub struct Virt {
     pub search: bool,
+    /// This PC (disks) view.
+    pub pc: bool,
     pub q: String,
     pub root: PathBuf,
     pub busy: bool,
@@ -318,7 +325,7 @@ impl S {
     }
     pub fn view_key(&self) -> String {
         match &self.t().virt {
-            Some(v) => if v.search { "::search".into() } else { "::recent".into() },
+            Some(v) => if v.pc { "::pc".into() } else if v.search { "::search".into() } else { "::recent".into() },
             None => self.t().cwd.display().to_string(),
         }
     }
@@ -418,6 +425,7 @@ impl S {
     pub fn tab_face(&self, i: usize) -> (String, &'static str, Col) {
         let t = &self.tabs[i];
         match &t.virt {
+            Some(v) if v.pc => ("This PC".into(), draw::G_PC, place_col("This PC")),
             Some(v) if v.search => (format!("Search: {}", v.q), draw::G_SEARCH, T2),
             Some(_) => ("Recent".into(), draw::G_RECENT, place_col("Recent")),
             None => self.place_of(&t.cwd),
@@ -530,7 +538,12 @@ pub fn menu_item_ic(label: &str, icon: Ic, accel: Option<&str>, sensitive: bool,
     let mi = gtk::MenuItem::new();
     let bx = gtk::Box::new(gtk::Orientation::Horizontal, 9);
     let img = match icon {
-        Ic::Name(n) => Some(gtk::Image::from_icon_name(Some(n), gtk::IconSize::Menu)),
+        // Missing icon-theme names render as broken-image glyphs; fall back
+        // to a generic icon the theme is far more likely to have.
+        Ic::Name(n) => {
+            let has = gtk::IconTheme::default().map(|t| t.has_icon(n)).unwrap_or(false);
+            Some(gtk::Image::from_icon_name(Some(if has { n } else { "text-x-generic" }), gtk::IconSize::Menu))
+        }
         Ic::G(Some(g)) => Some(gtk::Image::from_gicon(&g, gtk::IconSize::Menu)),
         _ => None,
     };
@@ -547,6 +560,10 @@ pub fn menu_item_ic(label: &str, icon: Ic, accel: Option<&str>, sensitive: bool,
     }
     let lab = gtk::Label::new(Some(label));
     lab.set_xalign(0.0);
+    // Long paths/labels ellipsize instead of pushing the menu off-screen.
+    lab.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    lab.set_max_width_chars(48);
+    lab.set_tooltip_text(Some(label));
     bx.pack_start(&lab, true, true, 0);
     if let Some(a) = accel {
         let al = gtk::Label::new(Some(a));
@@ -1043,6 +1060,36 @@ impl Win {
             }),
         );
 
+        {
+            // Hotplug: USB/internal volumes appearing, mounting or vanishing
+            // refresh the sidebar and This PC without a manual reload.
+            let mon = gio::VolumeMonitor::get();
+            macro_rules! watch {
+                ($sig:ident) => {{
+                    let ww = w.weak();
+                    mon.$sig(move |_, _| {
+                        // Defer: signals can fire while state is borrowed.
+                        let ww = ww.clone();
+                        glib::idle_add_local_once(move || {
+                            if let Some(w) = ww.upgrade() {
+                                if w.alive.get() {
+                                    w.load_places();
+                                    if w.st().t().virt.as_ref().map(|v| v.pc).unwrap_or(false) {
+                                        w.redraw();
+                                    }
+                                }
+                            }
+                        });
+                    });
+                }};
+            }
+            watch!(connect_volume_added);
+            watch!(connect_volume_removed);
+            watch!(connect_mount_added);
+            watch!(connect_mount_removed);
+            watch!(connect_drive_connected);
+            watch!(connect_drive_disconnected);
+        }
         w.refresh_badges();
         w.every(3000, |w| w.tick_slow());
         w.every(6000, |w| w.refresh_badges());
@@ -1161,6 +1208,9 @@ impl Win {
         let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
         if let Some(m) = env("INFINITY_SNAPSHOT_MODE").and_then(|m| Mode::from(&m)) {
             self.set_mode(m, true);
+        }
+        if env("INFINITY_SNAPSHOT_PC").is_some() {
+            self.open_this_pc();
         }
         for p in env("INFINITY_SNAPSHOT_TABS").unwrap_or_default().split(':').filter(|p| !p.is_empty()) {
             self.open_tab(Some(Path::new(p)), false, None);
@@ -1537,7 +1587,7 @@ impl Win {
         let known: HashSet<PathBuf> = p.iter().map(|(_, x, _)| x.clone()).collect();
         let mut seen = known.clone();
         let bookmarks: Vec<(String, PathBuf)> = sys::read_bookmarks().into_iter().filter(|(_, x)| seen.insert(x.clone())).collect();
-        let devices = model::read_devices();
+        let devices = sys::devices();
         let network = sys::network_mounts();
         let cloud = sys::cloud_apps();
         let theme = gtk::IconTheme::default();
@@ -1740,7 +1790,14 @@ impl Win {
     pub fn refresh(self: &Rc<Self>, quiet: bool) {
         let v = self.st().t().virt.clone();
         if let Some(v) = v {
-            if v.search { self.run_search(&v.q) } else { self.open_recent() }
+            if v.pc {
+                self.load_places();
+                self.redraw();
+            } else if v.search {
+                self.run_search(&v.q)
+            } else {
+                self.open_recent()
+            }
             return;
         }
         {
@@ -1847,7 +1904,7 @@ impl Win {
             if t.virt.is_none() {
                 t.saved_sort = Some((t.sort_key, t.sort_rev));
             }
-            t.virt = Some(Virt { search: true, q: q.to_string(), root: root.clone(), busy: true, id: gen });
+            t.virt = Some(Virt { search: true, pc: false, q: q.to_string(), root: root.clone(), busy: true, id: gen });
             (gen, root, gen, cfg_get(|c| c.hidden))
         };
         self.redraw();
@@ -1874,7 +1931,7 @@ impl Win {
                 t.saved_sort = Some((t.sort_key, t.sort_rev));
             }
             let cwd = t.cwd.clone();
-            t.virt = Some(Virt { search: false, q: String::new(), root: cwd, busy: true, id: gen });
+            t.virt = Some(Virt { search: false, pc: false, q: String::new(), root: cwd, busy: true, id: gen });
             gen
         };
         self.quiet.set(true);
@@ -2250,6 +2307,7 @@ impl Win {
     }
 
     pub fn eject(self: &Rc<Self>, path: &Path) {
+        // Unmount (and eject when the drive supports it) via GIO/udisks2.
         let mount = match gio::File::for_path(path).find_enclosing_mount(None::<&gio::Cancellable>) {
             Ok(m) => m,
             Err(e) => {
@@ -2268,8 +2326,8 @@ impl Win {
         let done = move |r: Result<(), glib::Error>| {
             if let Some(w) = w.upgrade() {
                 match r {
-                    Ok(()) => w.say(&format!("{name} ejected — safe to remove"), ACC),
-                    Err(e) => w.say(e.message(), RED),
+                    Ok(()) => w.say(&format!("{name} unmounted — safe to remove"), ACC),
+                    Err(e) => w.say(&format!("Could not unmount {name}: {}", friendly_mount_error(&e)), RED),
                 }
                 let w2 = w.me.borrow().clone();
                 glib::timeout_add_local_once(Duration::from_millis(600), move || {
@@ -2821,11 +2879,87 @@ impl Win {
     pub fn glass(&self, delta: Option<f64>) {
         let v = match delta {
             None => 0.24,
-            Some(d) => (cfg_get(|c| c.glass) + d).clamp(0.0, 0.90),
+            Some(d) => (cfg_get(|c| c.glass) + d).clamp(0.0, 1.0),
         };
-        cfg_set(|c| c.glass = (v * 100.0).round() / 100.0);
+        cfg_set(|c| {
+            c.glass = (v * 100.0).round() / 100.0;
+            c.appearance = "glass".into();
+        });
+        crate::app::reload_appearance();
         self.say(&format!("glass tint {}%", (v * 100.0).round()), ACC);
         self.window.queue_draw();
+    }
+
+    pub fn set_appearance(&self, appearance: &str) {
+        cfg_set(|c| c.appearance = appearance.to_string());
+        crate::app::reload_appearance();
+        self.say(
+            if appearance == "glass" { "Transparent glass theme (Ctrl+± adjusts tint)" } else { "Opaque Windows 11-style theme" },
+            ACC,
+        );
+    }
+
+    pub fn set_theme(&self, theme: &str) {
+        cfg_set(|c| c.theme = theme.to_string());
+        crate::app::reload_appearance();
+        self.say(&format!("Theme: {theme}"), ACC);
+    }
+
+    pub fn open_this_pc(self: &Rc<Self>) {
+        {
+            let mut s = self.st();
+            s.search_gen += 1;
+            let gen = s.search_gen;
+            let t = s.tm();
+            if t.virt.is_none() {
+                t.saved_sort = Some((t.sort_key, t.sort_rev));
+            }
+            let cwd = t.cwd.clone();
+            t.virt = Some(Virt { search: false, pc: true, q: String::new(), root: cwd, busy: false, id: gen });
+            t.all = vec![];
+            t.view = vec![];
+            t.sel.clear();
+            t.cursor = -1;
+            t.scroll = 0.0;
+            t.err = None;
+        }
+        self.load_places();
+        self.redraw();
+        self.cv().grab_focus();
+    }
+
+    /// Mount an unmounted volume (udisks2 via GIO) and open it.
+    pub fn mount_volume(self: &Rc<Self>, id: &str) {
+        let Some(vol) = sys::volume_by_id(id) else {
+            self.say("That drive is no longer available", RED);
+            self.load_places();
+            return;
+        };
+        if let Some(root) = vol.get_mount().and_then(|m| m.root().path()) {
+            self.navigate(&root, true, None);
+            return;
+        }
+        let name = vol.name().to_string();
+        self.say(&format!("Mounting {name}…"), ACC);
+        let op = gtk::MountOperation::new(Some(&self.window));
+        let w = self.weak();
+        let id = id.to_string();
+        vol.mount(gio::MountMountFlags::NONE, Some(&op), None::<&gio::Cancellable>, move |r| {
+            let Some(w) = w.upgrade() else { return };
+            match r {
+                Ok(()) => {
+                    w.load_places();
+                    match sys::volume_by_id(&id).and_then(|v| v.get_mount()).and_then(|m| m.root().path()) {
+                        Some(root) => w.navigate(&root, true, None),
+                        None => w.say(&format!("{name} mounted"), ACC),
+                    }
+                }
+                Err(e) => {
+                    w.say(&format!("Could not mount {name}: {}", friendly_mount_error(&e)), RED);
+                    w.load_places();
+                }
+            }
+        });
     }
 
     pub fn say(&self, msg: &str, col: Col) {
@@ -2888,8 +3022,16 @@ impl Win {
         m.show_all();
         self.st().menu = Some(m.clone());
         let r = gdk::Rectangle::new(rect.0 as i32, rect.1 as i32, rect.2 as i32, rect.3 as i32);
+        // Flip at the right edge: menus anchored in the right half of the
+        // window open leftwards from the button instead of clipping.
+        let ww = widget.allocated_width() as f64;
+        let (anchor, menu_gravity) = if ww > 0.0 && rect.0 + rect.2 / 2.0 > ww / 2.0 {
+            (gdk::Gravity::SouthEast, gdk::Gravity::NorthEast)
+        } else {
+            (gdk::Gravity::SouthWest, gdk::Gravity::NorthWest)
+        };
         if let Some(win) = widget.window() {
-            m.popup_at_rect(&win, &r, gdk::Gravity::SouthWest, gdk::Gravity::NorthWest, None);
+            m.popup_at_rect(&win, &r, anchor, menu_gravity, None);
         }
     }
 
@@ -3063,13 +3205,19 @@ impl Win {
                     let v = p.clone();
                     m.append(&menu_item("Unpin from Sidebar", Some("list-remove"), None, true, self.cb(move |w| w.remove_bookmark(&v))));
                 }
-                if matches!(hit, Hit::Device(_)) && p.starts_with("/run/media/") {
+                if matches!(hit, Hit::Device(_)) && (p.starts_with("/run/media/") || p.starts_with("/media/")) {
+                    let v = p.clone();
+                    m.append(&menu_item("Unmount", Some("media-eject"), None, true, self.cb(move |w| w.eject(&v))));
                     let v = p.clone();
                     m.append(&menu_item("Eject", Some("media-eject"), None, true, self.cb(move |w| w.eject(&v))));
                 }
                 m.append(&gtk::SeparatorMenuItem::new());
                 let v = p.clone();
                 m.append(&menu_item("Properties…", Some("document-properties"), None, true, self.cb(move |w| w.props(vec![v.clone()]))));
+            }
+            Hit::Mount(id) => {
+                let id = id.clone();
+                m.append(&menu_item("Mount", Some("drive-removable-media"), None, true, self.cb(move |w| w.mount_volume(&id))));
             }
             Hit::Cloud(name) => {
                 let c = self.st().cloud.iter().find(|c| c.name == *name).cloned();
@@ -3164,7 +3312,26 @@ impl Win {
         m.append(&menu_item("Reopen Closed Tab", Some("tab-new"), Some("Ctrl+Shift+T"), any, self.cb(|w| w.reopen_tab())));
         m.append(&menu_item("Open in New Window", Some("window-new"), Some("Ctrl+N"), true, self.cb(|w| w.new_window_here())));
         m.append(&gtk::SeparatorMenuItem::new());
+        m.append(&sub_item("Settings", &self.settings_menu()));
         m.append(&menu_item("Properties…", Some("document-properties"), Some("Alt+Enter"), true, self.cb(|w| w.op_properties())));
+        m
+    }
+
+    /// In-app Settings: appearance (opaque default / glass secondary) and
+    /// dark/light theme, both persisted in the config file.
+    pub fn settings_menu(self: &Rc<Self>) -> gtk::Menu {
+        let m = ctx_menu();
+        let (appearance, theme) = cfg_get(|c| (c.appearance.clone(), c.theme.clone()));
+        m.append(&dead_item("Appearance"));
+        m.append(&menu_item("Opaque (Windows 11-style)", (appearance == "opaque").then_some(TICK), None, true, self.cb(|w| w.set_appearance("opaque"))));
+        m.append(&menu_item("Transparent glass", (appearance == "glass").then_some(TICK), Some("Ctrl+±"), true, self.cb(|w| w.set_appearance("glass"))));
+        m.append(&gtk::SeparatorMenuItem::new());
+        m.append(&dead_item("Theme"));
+        for (key, label) in [("system", "System"), ("dark", "Dark"), ("light", "Light")] {
+            m.append(&menu_item(label, (theme == key).then_some(TICK), None, true, self.cb(move |w| w.set_theme(key))));
+        }
+        m.append(&gtk::SeparatorMenuItem::new());
+        m.append(&menu_item("This PC (disks)", Some("drive-harddisk"), None, true, self.cb(|w| w.open_this_pc())));
         m
     }
 
@@ -3210,8 +3377,13 @@ impl Win {
                 m.append(&gtk::SeparatorMenuItem::new());
             }
             for d in devices {
-                let p = d.path.clone();
-                m.append(&menu_item(&d.label, Some("drive-harddisk"), None, true, self.cb(move |w| w.navigate(&p, true, None))));
+                if d.mounted {
+                    let p = d.path.clone();
+                    m.append(&menu_item(&d.label, Some("drive-harddisk"), None, true, self.cb(move |w| w.navigate(&p, true, None))));
+                } else {
+                    let id = d.id.clone();
+                    m.append(&menu_item(&format!("Mount {}", d.label), Some("drive-removable-media"), None, true, self.cb(move |w| w.mount_volume(&id))));
+                }
             }
             return m;
         };
@@ -3477,4 +3649,20 @@ fn open_dialogs() -> Vec<gtk::Window> {
         .filter_map(|w| w.downcast::<gtk::Window>().ok())
         .filter(|w| w.is_visible() && (w.is::<gtk::Dialog>() || w.style_context().has_class("infinity-dialog")))
         .collect()
+}
+
+/// Map raw GIO/udisks2 mount errors to something a person can act on.
+pub fn friendly_mount_error(e: &glib::Error) -> String {
+    let m = e.message().to_lowercase();
+    if m.contains("busy") || m.contains("in use") {
+        "the drive is busy — close files open from it and try again".into()
+    } else if m.contains("not authorized") || m.contains("permission") || m.contains("authentication") {
+        "not authorized — authentication was cancelled or denied".into()
+    } else if m.contains("hibernat") || m.contains("fast") && m.contains("startup") || m.contains("dirty") {
+        "the Windows volume is hibernated or needs checking — shut Windows down fully (no Fast Startup) and try again".into()
+    } else if m.contains("unknown filesystem") || m.contains("no such") || m.contains("not found") {
+        "unsupported or missing filesystem on this drive".into()
+    } else {
+        e.message().to_string()
+    }
 }

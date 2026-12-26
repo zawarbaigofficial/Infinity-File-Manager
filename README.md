@@ -13,8 +13,9 @@
 
 The default and only file manager for Infinity OS, laid out like Windows 11's Explorer: tabs, an address bar with
 breadcrumbs and search, a command bar, a sidebar, the file view, a slim details pane and a status bar.
-The look is its own: native GTK3 + cairo, clear glass tinted with **Nautilus's palette** (Catppuccin
-Mocha, mauve accent), white type, and icons drawn in colour.
+The look is its own: native GTK3 + cairo with an **opaque Windows 11-style surface by default**,
+following the system dark/light mode (Catppuccin Mocha in dark, Latte in light, mauve accent),
+and icons drawn in colour. The old transparent glass look is still there as a secondary theme.
 
 ## Screenshots
 
@@ -39,17 +40,26 @@ Infinity File Manager is written in Rust. The launcher (`infinity-file-manager`)
 | | |
 |---|---|
 | `rs/` | the app (GTK3, gtk-rs): `cargo build --release` → `rs/target/release/infinity-file-manager`; `cargo test` runs the tests. Cargo lives in `~/.cargo/bin` |
+| `rs/assets/fonts/` | the bundled *Infinity File Icons* subset font (MIT, licence beside it), embedded in the binary so toolbar/sidebar icons never render as hex boxes |
 | `rs/icon_section/icons/` | language and tool logos from [devicon](https://github.com/devicons/devicon) (MIT, licence beside them), compiled into the binary. `rs/src/iconic.rs` says which file or folder gets which logo; to add one, map it there and rerun `python3 -I rs/tools/devicon-sync.py <devicon checkout>` (its header has the clone command) |
 | `infinity-file-manager` | the launcher: runs the release build, and says how to build it if it's missing |
 | `install.sh` | make Infinity File Manager the default and only file manager of Infinity OS per user (`--uninstall` hands it back), or system-wide inside the Infinity OS image (`--system`) |
 
-## The palette
+## Appearance and Settings
 
-Taken from the GTK4 theme Nautilus wears here (`~/.config/gtk-4.0/gtk.css`):
-window `#1e1e2e` · sidebar/headerbar `#181825` · menus `#313244` (+10% mauve so they stay purple over
-the compositor blur) · text `#eff1f5` · accent mauve `#cba6f7` · red `#f38ba8` · yellow `#f9e2af` ·
-green `#a6e3a1`. The terminal and the code preview use the Catppuccin Mocha ANSI / syntax colours.
-Glass strength is still `Ctrl+=` / `Ctrl+-` / `Ctrl+0`.
+The default appearance is an **opaque Windows 11-style UI** matching the active dark/light theme.
+Open **⋯ → Settings** to switch:
+
+- **Appearance**: *Opaque (Windows 11-style)* (default) or *Transparent glass* (the old look;
+  `Ctrl+=` / `Ctrl+-` / `Ctrl+0` adjust its tint, 0–100%).
+- **Theme**: *System* (default — follows Infinity Settings' `theme_mode`, then the GNOME
+  `color-scheme`, then `GTK_THEME`), *Dark*, or *Light*.
+
+Both persist in `~/.config/infinity-file-manager.json` (`appearance`, `theme`); existing configs
+without an `appearance` key migrate to opaque. The dark palette is Catppuccin Mocha (window
+`#1e1e2e`, accent mauve `#cba6f7`), the light palette Catppuccin Latte (window `#eff1f5`, white
+menus, accent `#8839ef`). Toolbar/sidebar icons come from the bundled *Infinity File Icons* font
+embedded in the binary — no system Nerd Font is needed.
 
 ## Default file manager
 
@@ -80,6 +90,7 @@ cd .. && sudo ./install.sh --system
 | binary (release build) | `/usr/bin/infinity-file-manager` |
 | desktop entry | `/usr/share/applications/org.infinityos.FileManager.desktop` |
 | icon | `/usr/share/icons/hicolor/scalable/apps/infinity-file-manager.svg` |
+| icon font | `/usr/share/fonts/truetype/infinity-file-manager/InfinityFileIcons.ttf` (+ `LICENSE`; decoded from the repo's `.ttf.b64`) |
 | D-Bus service | `/usr/share/dbus-1/services/org.freedesktop.FileManager1.service` |
 | default folder handler | `inode/directory=org.infinityos.FileManager.desktop` in `/etc/xdg/mimeapps.list` |
 
@@ -137,12 +148,16 @@ remembers it for that folder.
 - **Your folders**: Desktop, Documents, Downloads (with a count of new downloads), Pictures, Music and
   Videos, plus any pinned folders (GTK bookmarks, shared with other GTK file managers). `Ctrl+D` pins
   the current folder, and right-click unpins it.
-- **This PC** shows your drives with usage bars and free space. Removable drives get an eject button.
+- **This PC** shows internal disks, USB/removable drives and unmounted volumes (via udisks2/GIO)
+  with Windows-style usage bars and "free of total" space. Unmounted drives get a **Mount** button,
+  removable drives an eject/unmount button, and the list refreshes on hotplug. Clicking **This PC**
+  opens the disks view in the main pane (double-click a drive to open it); its chevron collapses
+  the section.
 - **Network** shows GVfs network mounts, plus Google Drive, WhatsApp and any other cloud or messaging app
   in your launcher. Clicking one opens it in a window of its own beside Infinity File Manager (see *Run*).
 - **Trash** shows its item count.
 
-Click **This PC** or **Network** to collapse the section. Middle-click any entry to open it in a new tab.
+Click **Network** to collapse that section. Middle-click any entry to open it in a new tab.
 
 ## File operations
 
@@ -189,7 +204,7 @@ Click **This PC** or **Network** to collapse the section. Middle-click any entry
 | type · `Esc` | filter · clear | **Terminal** | |
 | `Ctrl+H` | hidden files | `F12` · `F4` | show / hide · `cd` here |
 | `Ctrl+D` | pin folder to the sidebar | `Ctrl+`` · `Tab` | files ⇄ terminal (`Tab` switches pane in split view) |
-| `Ctrl+= / - / 0` | glass tint | `Ctrl+Shift+C / V` | copy / paste (files paste as quoted paths) |
+| `Ctrl+= / - / 0` | glass tint (switches to glass) | `Ctrl+Shift+C / V` | copy / paste (files paste as quoted paths) |
 | | | `Ctrl+Shift+L` | link: files follow terminal `cd` |
 | **Split view** | | | |
 | `Ctrl+\` | split / unsplit | `Tab` · click | other pane |
