@@ -899,12 +899,20 @@ impl Win {
             window.set_decorated(false);
         }
         window.set_size_request(760, 480);
+        // ISO layout: the binary lives at /usr/lib/infinity/infinity-file-manager, so the
+        // exe-relative candidates below usually don't exist there; the icon is instead
+        // installed system-wide as the hicolor theme icon "infinity-file-manager".
         let icon = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf()));
+        let mut icon_set = false;
         for dir in icon.iter().flat_map(|d| [d.join("infinity-file-manager.svg"), d.join("../../../infinity-file-manager.svg"), d.join("../infinity-file-manager.svg")]) {
-            if dir.exists() {
-                let _ = window.set_icon_from_file(&dir);
+            if dir.exists() && window.set_icon_from_file(&dir).is_ok() {
+                icon_set = true;
                 break;
             }
+        }
+        if !icon_set {
+            // No usable icon file found: let GTK resolve the installed hicolor icon by name.
+            window.set_icon_name(Some("infinity-file-manager"));
         }
         if let Some(vis) = WidgetExt::screen(&window).and_then(|s| s.rgba_visual()) {
             window.set_visual(Some(&vis));

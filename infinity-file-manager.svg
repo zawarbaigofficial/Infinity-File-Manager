@@ -1,40 +1,45 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="217 210 600 600" width="512" height="512">
-  <!-- Infinity File Manager: a frosted-glass folder, three layers deep -->
+  <!-- Baig: Infinity File Manager icon — a shining blue frosted-glass folder, three layers deep -->
   <defs>
     <linearGradient id="back" x1="0" y1="0" x2="0.15" y2="1">
-      <stop offset="0" stop-color="#d4dae6"/>
-      <stop offset="0.55" stop-color="#7e8fb6"/>
-      <stop offset="1" stop-color="#4f5f96"/>
+      <stop offset="0" stop-color="#7cc4ff"/>
+      <stop offset="0.55" stop-color="#2b7bf3"/>
+      <stop offset="1" stop-color="#1239b4"/>
     </linearGradient>
     <linearGradient id="mid" x1="0" y1="0" x2="0.1" y2="1">
-      <stop offset="0" stop-color="#b8cfe6"/>
-      <stop offset="1" stop-color="#5d73aa"/>
+      <stop offset="0" stop-color="#66c6ff"/>
+      <stop offset="1" stop-color="#1b56dd"/>
     </linearGradient>
     <linearGradient id="front" x1="0" y1="0" x2="0.12" y2="1">
-      <stop offset="0" stop-color="#b9e6ec"/>
-      <stop offset="0.42" stop-color="#7ea4c2"/>
-      <stop offset="1" stop-color="#5b6fa9"/>
+      <stop offset="0" stop-color="#9fe4ff"/>
+      <stop offset="0.42" stop-color="#3e8ef7"/>
+      <stop offset="1" stop-color="#1438b8"/>
     </linearGradient>
     <radialGradient id="glowTop" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#bff0f2" stop-opacity="0.95"/>
-      <stop offset="1" stop-color="#bff0f2" stop-opacity="0"/>
+      <stop offset="0" stop-color="#e4faff" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#7ddcff" stop-opacity="0"/>
     </radialGradient>
     <radialGradient id="shade" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#46589a" stop-opacity="0.75"/>
-      <stop offset="1" stop-color="#46589a" stop-opacity="0"/>
+      <stop offset="0" stop-color="#0a2a90" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#0a2a90" stop-opacity="0"/>
     </radialGradient>
     <radialGradient id="glowBottom" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#7fe0f0" stop-opacity="0.9"/>
-      <stop offset="1" stop-color="#7fe0f0" stop-opacity="0"/>
+      <stop offset="0" stop-color="#5eeaff" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#5eeaff" stop-opacity="0"/>
     </radialGradient>
     <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.38"/>
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.55"/>
       <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
     </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.6"/>
+      <stop offset="0.6" stop-color="#cdefff" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#cdefff" stop-opacity="0"/>
+    </linearGradient>
     <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#f2fbff"/>
-      <stop offset="0.5" stop-color="#bfe6f6"/>
-      <stop offset="1" stop-color="#7fd6ee"/>
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.5" stop-color="#9ff2ff"/>
+      <stop offset="1" stop-color="#22c9ff"/>
     </linearGradient>
     <path id="frontShape" d="M408,430 L726,430 Q774,430 766,476 L723,686 Q714,720 676,720 L304,720 Q258,720 264,678 L361,456 Q374,430 408,430 Z"/>
     <clipPath id="clipFront"><use xlink:href="#frontShape"/></clipPath>
@@ -42,19 +47,20 @@
 
   <!-- back panel with its tab -->
   <path d="M262,346 Q262,300 306,300 L418,300 Q446,300 465,322 L484,345 Q497,356 523,356 L678,347 Q718,347 718,388 L718,676 Q718,720 676,720 L306,720 Q262,720 262,676 Z"
-        fill="url(#back)" stroke="url(#rim)" stroke-width="3" stroke-opacity="0.85"/>
+        fill="url(#back)" stroke="url(#rim)" stroke-width="3" stroke-opacity="1"/>
 
   <!-- middle sheet -->
   <path d="M362,389 L692,389 Q722,389 722,420 L722,700 L276,700 Q262,700 266,680 L314,430 Q322,389 362,389 Z"
-        fill="url(#mid)" stroke="url(#rim)" stroke-width="3" stroke-opacity="0.9"/>
+        fill="url(#mid)" stroke="url(#rim)" stroke-width="3" stroke-opacity="1"/>
 
-  <!-- front panel: frosted, light pooling at the top and along the bottom edge -->
+  <!-- front panel: shining blue, light pooling at the top and along the bottom edge -->
   <use xlink:href="#frontShape" fill="url(#front)"/>
   <g clip-path="url(#clipFront)">
     <ellipse cx="560" cy="478" rx="230" ry="110" fill="url(#glowTop)"/>
     <ellipse cx="450" cy="640" rx="270" ry="120" fill="url(#shade)"/>
     <ellipse cx="540" cy="725" rx="300" ry="70" fill="url(#glowBottom)"/>
     <rect x="250" y="430" width="540" height="70" fill="url(#gloss)"/>
+    <path d="M280,720 L470,430 L545,430 L355,720 Z" fill="url(#shine)"/>
   </g>
   <use xlink:href="#frontShape" fill="none" stroke="url(#rim)" stroke-width="3.5"/>
 </svg>
