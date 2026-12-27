@@ -25,6 +25,7 @@ thread_local! {
     static SERVICE_HOLD: RefCell<Option<gio::ApplicationHoldGuard>> = const { RefCell::new(None) };
     static PICK: RefCell<Option<(PathBuf, PathBuf)>> = const { RefCell::new(None) };
     static CSS: RefCell<Option<gtk::CssProvider>> = const { RefCell::new(None) };
+    static LAST_SETTINGS_CONF: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
 fn bytes_arg(v: &glib::Variant) -> Option<PathBuf> {
@@ -93,6 +94,25 @@ pub fn run() -> glib::ExitCode {
         app.add_action(&act);
         win::install_job_handlers(app);
         sys::import_legacy_actions();
+        // Follow Infinity Settings' per-component theme live: poll the file
+        // and reload when it changes.
+        LAST_SETTINGS_CONF.with(|c| *c.borrow_mut() = sys::settings_conf_contents());
+        glib::timeout_add_seconds_local(2, || {
+            let now = sys::settings_conf_contents();
+            let changed = LAST_SETTINGS_CONF.with(|c| {
+                let mut c = c.borrow_mut();
+                if *c != now {
+                    *c = now;
+                    true
+                } else {
+                    false
+                }
+            });
+            if changed {
+                reload_appearance();
+            }
+            glib::ControlFlow::Continue
+        });
     });
 
     app.connect_activate(|app| {

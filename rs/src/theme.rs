@@ -14,9 +14,16 @@ const fn slot(i: u32) -> Col {
     Col(SLOT | i)
 }
 
+/// Readable acrylic range: below the minimum the window surface and menus
+/// lose contrast in both the light and the dark palette.
+pub const GLASS_ALPHA_MIN: f64 = 0.88;
+pub const GLASS_ALPHA_MAX: f64 = 0.98;
+pub const GLASS_ALPHA_DEFAULT: f64 = 0.92;
+
 thread_local! {
     static DARK: Cell<bool> = const { Cell::new(true) };
     static GLASS_MODE: Cell<bool> = const { Cell::new(false) };
+    static GLASS_ALPHA: Cell<f64> = const { Cell::new(GLASS_ALPHA_DEFAULT) };
 }
 
 pub fn set_dark(d: bool) {
@@ -32,9 +39,16 @@ pub fn set_glass_mode(g: bool) {
 pub fn glass_mode() -> bool {
     GLASS_MODE.with(|c| c.get())
 }
+/// Store the acrylic opacity, clamped to the readable range.
+pub fn set_glass_alpha(a: f64) {
+    GLASS_ALPHA.with(|c| c.set(a.clamp(GLASS_ALPHA_MIN, GLASS_ALPHA_MAX)));
+}
+pub fn glass_alpha() -> f64 {
+    GLASS_ALPHA.with(|c| c.get())
+}
 /// Alpha for a full-window/band surface: opaque unless glass was chosen.
-pub fn surface_alpha(glass_alpha: f64) -> f64 {
-    if glass_mode() { glass_alpha } else { 1.0 }
+pub fn surface_alpha(a: f64) -> f64 {
+    if glass_mode() { a.clamp(GLASS_ALPHA_MIN, GLASS_ALPHA_MAX) } else { 1.0 }
 }
 
 // Slot order: CRUST MANTLE BASE SURFACE0 SURFACE1 SURFACE2 MAUVE LAVENDER
@@ -206,17 +220,22 @@ entry.infinity-search selection, entry.infinity-loc selection { background-color
 .infinity-pick button.suggested-action { background: {MAUVE}; color: {BASE}; font-weight: 600; }
 .infinity-pick button.suggested-action:hover { background: {LAV}; }
 
-menu, .context-menu { background-color: {MENU@0.97}; border: 1px solid {MAUVE@0.18}; border-radius: 12px;
-                      padding: 6px; box-shadow: 0 6px 22px {CRUST@0.55}; }
-menu menuitem { color: {T1}; padding: 6px 10px; border-radius: 6px; margin: 1px 0;
+menu, .context-menu { background-color: {MENU@0.97}; border: 1px solid {T1@0.10}; border-radius: 10px;
+                      padding: 5px; box-shadow: 0 4px 16px {CRUST@0.40}; }
+menu menuitem { color: {T1}; min-height: 30px; padding: 5px 10px; border-radius: 6px; margin: 1px 0;
                 font-family: {UICSS}; font-size: 12px; }
-menu menuitem:hover { background-color: {MAUVE@0.20}; }
+menu menuitem:hover { background-color: {T1@0.08}; background-image: none; }
+menu menuitem:active { background-color: {T1@0.12}; }
 menu menuitem:disabled label { color: {T1@0.35}; }
-menu menuitem .accel { color: {T1@0.42}; font-family: {MONOCSS}; font-size: 10px; }
-menu separator { background-color: {T1@0.09}; margin: 5px 4px; min-height: 1px; }
+menu menuitem .accel { color: {T1@0.45}; font-family: {MONOCSS}; font-size: 10px; }
+menu separator { background-color: {T1@0.09}; margin: 5px 10px; min-height: 1px; }
 menu arrow { color: {T1@0.5}; }
+menu menuitem.infinity-checked label, .infinity-checked label { font-weight: 600; }
+menu menuitem image.infinity-check, .infinity-check { color: {MAUVE}; }
+menu menuitem label.infinity-section, label.infinity-section { color: {T2}; font-size: 11px; font-weight: 600; }
 
-.infinity-dialog { background-color: {BASE}; color: {T1}; }
+.infinity-dialog { background-color: {BASE}; color: {T1};
+                   border: 1px solid {T1@0.10}; border-radius: 10px; }
 .infinity-dialog headerbar, .infinity-dialog .titlebar { background: {MANTLE}; background-image: none;
                                                     border: none; box-shadow: none; color: {T1}; }
 .infinity-dialog headerbar .title { color: {T1}; font-weight: 600; }
@@ -228,14 +247,20 @@ menu arrow { color: {T1@0.5}; }
 .infinity-dialog button label { color: inherit; }
 .infinity-dialog label.big { font-size: 15px; font-weight: 600; }
 .infinity-dialog entry, .infinity-dialog spinbutton {
-    background: {MANTLE}; background-image: none; color: {T1}; border: 1px solid {S1};
-    border-radius: 8px; box-shadow: none; padding: 6px 10px; caret-color: {MAUVE}; }
-.infinity-dialog entry:focus, .infinity-dialog spinbutton:focus { border-color: {MAUVE}; }
+    background: {MANTLE}; background-image: none; color: {T1}; border: 1px solid {T1@0.10};
+    border-radius: 6px; box-shadow: none; min-height: 32px; padding: 6px 10px; caret-color: {MAUVE}; }
+.infinity-dialog entry:focus, .infinity-dialog spinbutton:focus {
+    border-color: {MAUVE}; box-shadow: inset 0 -2px {MAUVE}; }
 .infinity-dialog entry selection, .infinity-dialog spinbutton selection {
     background-color: {MAUVE@0.45}; color: {T1}; }
-.infinity-dialog button { background: {S0}; background-image: none; color: {T1}; border: none;
-                       border-radius: 8px; box-shadow: none; padding: 6px 14px; text-shadow: none; }
+.infinity-dialog .dialog-action-area { background: {MANTLE}; border-top: 1px solid {T1@0.08};
+                                      padding: 14px 18px; }
+.infinity-dialog button { background: {S0}; background-image: none; color: {T1};
+                       border: 1px solid {T1@0.10}; border-radius: 6px; box-shadow: none;
+                       padding: 6px 14px; text-shadow: none; }
+.infinity-dialog .dialog-action-area button { min-width: 88px; min-height: 32px; }
 .infinity-dialog button:hover { background: {S1}; }
+.infinity-dialog button:active { background: {S2}; }
 .infinity-dialog button:disabled { color: {T1@0.35}; background: {S0@0.55}; }
 .infinity-dialog button.suggested-action { background: {MAUVE}; color: {BASE}; }
 .infinity-dialog button.suggested-action:hover { background: {LAV}; }
@@ -243,9 +268,19 @@ menu arrow { color: {T1@0.5}; }
 .infinity-dialog button.destructive-action { background: {RED}; color: {BASE}; }
 .infinity-dialog button.titlebutton { background: transparent; padding: 4px; border-radius: 99px; }
 .infinity-dialog check, .infinity-dialog radio { background: {S0}; background-image: none;
-                                           border: 1px solid {S2}; color: {BASE}; box-shadow: none; }
+                                           border: 1px solid {S2}; color: {BASE}; box-shadow: none;
+                                           min-width: 18px; min-height: 18px; }
+.infinity-dialog check { border-radius: 4px; }
+.infinity-dialog radio { border-radius: 99px; }
 .infinity-dialog check:checked, .infinity-dialog radio:checked { background: {MAUVE}; background-image: none;
                                                            border-color: {MAUVE}; color: {BASE}; }
+.infinity-dialog check:checked { -gtk-icon-source: -gtk-icontheme("object-select-symbolic"); }
+.infinity-dialog radio:checked { -gtk-icon-source: -gtk-icontheme("radio-checked-symbolic"); }
+.infinity-dialog check:disabled, .infinity-dialog radio:disabled { opacity: 0.45; }
+.infinity-dialog switch { min-width: 40px; min-height: 20px; border-radius: 99px; padding: 0; }
+.infinity-dialog switch:checked { background: {MAUVE}; }
+.infinity-dialog switch slider { background: #ffffff; border: 1px solid {T1@0.15}; border-radius: 99px;
+                                  min-width: 16px; min-height: 16px; }
 .infinity-dialog combobox button, .infinity-dialog combobox { color: {T1}; }
 .infinity-dialog scrolledwindow { border: 1px solid {T1@0.08}; border-radius: 8px; }
 .infinity-dialog treeview.view { background: {MANTLE}; color: {T1}; font-family: {UICSS}; }
@@ -275,7 +310,12 @@ pub fn css() -> String {
             "MENU" => MENU.hex(),
             "UICSS" => "'Adwaita Sans','DejaVu Sans',sans-serif".to_string(),
             "MONOCSS" => "'Adwaita Mono','DejaVu Sans Mono',monospace".to_string(),
-            "WINBG" => if glass_mode() { "transparent".to_string() } else { BASE.hex() },
+            "WINBG" => if glass_mode() {
+                let (r, g, b) = BASE.rgb();
+                format!("rgba({},{},{},{})", (r * 255.0).round(), (g * 255.0).round(), (b * 255.0).round(), glass_alpha())
+            } else {
+                BASE.hex()
+            },
             _ => return None,
         })
     };
@@ -313,9 +353,17 @@ pub fn css() -> String {
                 };
                 match (alpha, col(name)) {
                     (Some(a), Some(c)) => {
-                        // Opaque appearance: window-level surfaces (entries,
-                        // menus) must not be translucent either.
-                        let a = if !glass_mode() && matches!(name, "BASE" | "MANTLE" | "MENU" | "CRUST") { "1" } else { a };
+                        // Opaque appearance forces window-level surfaces solid.
+                        // Glass keeps them readable: BASE/MANTLE/MENU never go
+                        // below 0.90 there; CRUST shadows stay free to fade.
+                        let a = if !glass_mode() && matches!(name, "BASE" | "MANTLE" | "MENU" | "CRUST") {
+                            "1".to_string()
+                        } else if glass_mode() && matches!(name, "BASE" | "MANTLE" | "MENU") {
+                            let v: f64 = a.parse().unwrap_or(1.0);
+                            format!("{}", v.max(0.90))
+                        } else {
+                            a.to_string()
+                        };
                         let (r, g, b) = c.rgb();
                         out.push_str(&format!(
                             "rgba({},{},{},{})",
@@ -362,8 +410,55 @@ mod tests {
     fn opaque_is_default_surface() {
         set_glass_mode(false);
         assert_eq!(surface_alpha(0.24), 1.0);
-        set_glass_mode(true);
-        assert_eq!(surface_alpha(0.24), 0.24);
+        assert_eq!(surface_alpha(0.92), 1.0);
         set_glass_mode(false);
+    }
+
+    #[test]
+    fn glass_surface_alpha_is_clamped_readable() {
+        set_glass_mode(true);
+        assert_eq!(surface_alpha(0.24), GLASS_ALPHA_MIN);
+        assert_eq!(surface_alpha(0.92), 0.92);
+        assert_eq!(surface_alpha(1.0), GLASS_ALPHA_MAX);
+        set_glass_mode(false);
+    }
+
+    fn window_bg() -> String {
+        let css = css();
+        let line = css.lines().find(|l| l.contains("window.infinity-file-manager")).unwrap();
+        line.to_string()
+    }
+
+    fn alpha_after(selector: &str) -> f64 {
+        let css = css();
+        let idx = css.find(selector).unwrap();
+        let rest = &css[idx..];
+        let start = rest.find("rgba(").unwrap() + 5;
+        let rest = &rest[start..];
+        let close = rest.find(')').unwrap();
+        let alpha = rest[..close].rsplit(',').next().unwrap().trim();
+        alpha.parse().unwrap()
+    }
+
+    #[test]
+    fn css_glass_window_is_acrylic_not_transparent() {
+        set_dark(true);
+        set_glass_alpha(GLASS_ALPHA_DEFAULT);
+        set_glass_mode(true);
+        let bg = window_bg();
+        assert!(bg.contains("rgba("), "glass window background should be rgba: {bg}");
+        assert!(!bg.contains("transparent"), "glass must not be transparent: {bg}");
+        assert!(alpha_after("entry.infinity-search") >= 0.9);
+        set_glass_mode(false);
+        set_glass_alpha(GLASS_ALPHA_DEFAULT);
+    }
+
+    #[test]
+    fn css_opaque_window_is_base_hex() {
+        set_dark(true);
+        set_glass_mode(false);
+        let bg = window_bg();
+        assert!(bg.contains(&BASE.hex()), "opaque window should use BASE: {bg}");
+        assert!(!bg.contains("rgba("), "opaque window should be solid: {bg}");
     }
 }

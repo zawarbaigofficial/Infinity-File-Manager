@@ -32,7 +32,7 @@ impl Default for Cfg {
         Cfg {
             appearance: "opaque".into(),
             theme: "system".into(),
-            glass: 0.24,
+            glass: crate::theme::GLASS_ALPHA_DEFAULT,
             hidden: false,
             link: true,
             details: true,
@@ -56,7 +56,9 @@ fn load_cfg() -> Cfg {
     let Ok(s) = fs::read_to_string(cfg_path()) else { return c };
     let Ok(serde_json::Value::Object(d)) = serde_json::from_str::<serde_json::Value>(&s) else { return c };
     if let Some(v) = d.get("glass").and_then(|v| v.as_f64()) {
-        c.glass = v.clamp(0.0, 1.0);
+        // Configs written before the acrylic rework stored very low alpha
+        // (0.24) that was unreadable; migrate those to the new default.
+        c.glass = if v < 0.80 { crate::theme::GLASS_ALPHA_DEFAULT } else { v.clamp(crate::theme::GLASS_ALPHA_MIN, crate::theme::GLASS_ALPHA_MAX) };
     }
     // Existing configs have no appearance key: they migrate to opaque.
     if let Some(v) = d.get("appearance").and_then(|v| v.as_str()) {
@@ -693,18 +695,59 @@ pub fn register_icon_font() {
     }
 }
 
-/// Whether the system is in dark mode, honouring (in order) the app's own
-/// theme setting, Infinity Settings' settings.conf, the GNOME color-scheme,
-/// GTK_THEME, and GTK's prefer-dark flag. Defaults to dark (Infinity's own
-/// default) when nothing says otherwise.
+/// Infinity Settings' per-component theme file. The Settings app writes
+/// `theme_filemanager=system|dark|light` there for this app only.
+fn settings_conf_path() -> PathBuf {
+    glib::user_config_dir().join("infinity-desktop").join("settings.conf")
+}
+
+pub fn settings_conf_contents() -> Option<String> {
+    fs::read_to_string(settings_conf_path()).ok()
+}
+
+/// Parse `theme_filemanager` from a settings.conf body.
+/// `Some(true)` = dark, `Some(false)` = light; `None` = system, absent, or
+/// invalid. Whitespace, quotes, case, `#`/`;` comments and other keys are
+/// tolerated. The last matching key wins.
+pub fn parse_component_theme(s: &str) -> Option<bool> {
+    let mut out = None;
+    for raw in s.lines() {
+        let line = raw.split(['#', ';']).next().unwrap_or("").trim();
+        let Some((k, v)) = line.split_once('=') else { continue };
+        if !k.trim().eq_ignore_ascii_case("theme_filemanager") {
+            continue;
+        }
+        let v = v.trim().trim_matches(|c| c == '"' || c == '\'').trim();
+        out = match v.to_ascii_lowercase().as_str() {
+            "dark" => Some(true),
+            "light" => Some(false),
+            _ => None,
+        };
+    }
+    out
+}
+
+/// Component override from Settings, when one is present.
+pub fn component_theme_dark() -> Option<bool> {
+    settings_conf_contents().as_deref().and_then(parse_component_theme)
+}
+
+/// Whether the system is in dark mode, honouring (in order) Infinity
+/// Settings' per-component override, the app's own theme setting, Infinity
+/// Settings' settings.conf, the GNOME color-scheme, GTK_THEME, and GTK's
+/// prefer-dark flag. Defaults to dark (Infinity's own default) when nothing
+/// says otherwise.
 pub fn system_dark() -> bool {
+    // The Settings app's per-component override wins over the in-app setting.
+    if let Some(d) = component_theme_dark() {
+        return d;
+    }
     match cfg_get(|c| c.theme.clone()).as_str() {
         "dark" => return true,
         "light" => return false,
         _ => {}
     }
-    let conf = glib::user_config_dir().join("infinity-desktop").join("settings.conf");
-    if let Ok(s) = fs::read_to_string(&conf) {
+    if let Some(s) = settings_conf_contents() {
         for ln in s.lines() {
             if let Some((k, v)) = ln.split_once('=') {
                 if matches!(k.trim(), "theme_mode" | "theme") {
@@ -764,6 +807,7 @@ pub fn system_dark() -> bool {
 /// whenever the user changes either setting.
 pub fn apply_appearance() {
     crate::theme::set_glass_mode(cfg_get(|c| c.appearance == "glass"));
+    crate::theme::set_glass_alpha(cfg_get(|c| c.glass));
     crate::theme::set_dark(system_dark());
 }
 
@@ -833,4 +877,35 @@ pub fn volume_by_id(id: &str) -> Option<gio::Volume> {
         v.uuid().map(|u| u.to_string()).as_deref() == Some(id)
             || v.identifier("unix-device").map(|d| d.to_string()).as_deref() == Some(id)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn component_theme_dark_light_system() {
+        assert_eq!(parse_component_theme("theme_filemanager=dark"), Some(true));
+        assert_eq!(parse_component_theme("theme_filemanager=light"), Some(false));
+        assert_eq!(parse_component_theme("theme_filemanager=system"), None);
+        assert_eq!(parse_component_theme(""), None);
+        assert_eq!(parse_component_theme("theme_filemanager=bogus"), None);
+    }
+
+    #[test]
+    fn component_theme_tolerates_formatting() {
+        assert_eq!(parse_component_theme("  Theme_FileManager = \"Dark\"  "), Some(true));
+        assert_eq!(parse_component_theme("theme_filemanager='light'"), Some(false));
+        assert_eq!(parse_component_theme("other=dark\n# theme_filemanager=dark\n"), None);
+        assert_eq!(parse_component_theme("theme_filemanager=dark ; comment"), Some(true));
+        assert_eq!(parse_component_theme("theme_filemanager=light # note"), Some(false));
+    }
+
+    #[test]
+    fn component_theme_last_key_wins() {
+        let s = "theme_filemanager=dark\ntheme_filemanager=light\n";
+        assert_eq!(parse_component_theme(s), Some(false));
+        let s = "theme_filemanager=dark\ntheme_filemanager=system\n";
+        assert_eq!(parse_component_theme(s), None);
+    }
 }

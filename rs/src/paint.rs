@@ -990,8 +990,8 @@ impl Win {
         if !jobs.is_empty() && rx - mx > 160.0 {
             self.draw_job(pt, &jobs, mx, 0.0, (rx - 24.0 - mx).min(620.0), h, hits, hover);
         } else if let Some((m, col, _)) = msg.filter(|_| rx - mx > 60.0) {
-            pt.text(mx, 0.0, "●").col(col).px(8.0).vbox(h).go();
-            pt.text(mx + 14.0, 0.0, &m).col(col).px(12.0).vbox(h).maxw(rx - 24.0 - mx - 14.0).go();
+            pt.glyph(mx + 6.5, 0.0, G_INFO, col, 13.0).vbox(h).go();
+            pt.text(mx + 18.0, 0.0, &m).col(col).px(12.0).vbox(h).maxw(rx - 24.0 - mx - 18.0).go();
         }
         let _ = Instant::now();
     }

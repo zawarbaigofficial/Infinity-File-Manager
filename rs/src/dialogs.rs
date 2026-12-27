@@ -60,10 +60,10 @@ impl Dialog {
         d.set_resizable(false);
         let body = d.content_area();
         body.set_spacing(12);
-        body.set_margin_start(18);
-        body.set_margin_end(18);
-        body.set_margin_top(18);
-        body.set_margin_bottom(18);
+        body.set_margin_start(20);
+        body.set_margin_end(20);
+        body.set_margin_top(20);
+        body.set_margin_bottom(20);
         Dialog { d, body }
     }
     pub fn button(&self, text: &str, r: gtk::ResponseType, kind: Option<&str>) -> gtk::Widget {

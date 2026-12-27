@@ -27,9 +27,9 @@ pub const CMD_H: f64 = 46.0;
 pub const HEAD_H: f64 = TAB_H + ADDR_H + CMD_H;
 pub const STATUS_H: f64 = 32.0;
 pub const SEARCH_W: f64 = 300.0;
-/// Header/tab band alpha: solid in the opaque default, translucent in glass.
+/// Header/tab band alpha: solid in the opaque default, acrylic in glass.
 pub fn band_a() -> f64 {
-    surface_alpha(0.34)
+    surface_alpha(0.94)
 }
 pub const CAP_H: f64 = 34.0;
 pub const CAP_X_W: f64 = 40.0;
@@ -534,9 +534,31 @@ pub enum Ic<'a> {
     G(Option<gio::Icon>),
 }
 
-pub fn menu_item_ic(label: &str, icon: Ic, accel: Option<&str>, sensitive: bool, cb: Option<Box<dyn Fn()>>) -> gtk::MenuItem {
+fn pill_path(cr: &gtk::cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
+    use std::f64::consts::PI;
+    cr.new_sub_path();
+    cr.arc(x + w - r, y + r, r, -PI / 2.0, 0.0);
+    cr.arc(x + w - r, y + h - r, r, 0.0, PI / 2.0);
+    cr.arc(x + r, y + h - r, r, PI / 2.0, PI);
+    cr.arc(x + r, y + r, r, PI, 3.0 * PI / 2.0);
+    cr.close_path();
+}
+
+/// Full menu-row builder. `section` styles a heading label, `toggle` appends a
+/// non-interactive Win11 switch pill drawn with cairo.
+#[allow(clippy::too_many_arguments)]
+fn menu_item_build(
+    label: &str,
+    icon: Ic,
+    accel: Option<&str>,
+    sensitive: bool,
+    cb: Option<Box<dyn Fn()>>,
+    section: bool,
+    toggle: Option<bool>,
+) -> gtk::MenuItem {
     let mi = gtk::MenuItem::new();
     let bx = gtk::Box::new(gtk::Orientation::Horizontal, 9);
+    let tick = matches!(&icon, Ic::Name(n) if *n == TICK);
     let img = match icon {
         // Missing icon-theme names render as broken-image glyphs; fall back
         // to a generic icon the theme is far more likely to have.
@@ -550,6 +572,9 @@ pub fn menu_item_ic(label: &str, icon: Ic, accel: Option<&str>, sensitive: bool,
     match img {
         Some(i) => {
             i.set_pixel_size(16);
+            if tick {
+                i.style_context().add_class("infinity-check");
+            }
             bx.pack_start(&i, false, false, 0);
         }
         None => {
@@ -564,7 +589,41 @@ pub fn menu_item_ic(label: &str, icon: Ic, accel: Option<&str>, sensitive: bool,
     lab.set_ellipsize(gtk::pango::EllipsizeMode::End);
     lab.set_max_width_chars(48);
     lab.set_tooltip_text(Some(label));
+    if section {
+        lab.style_context().add_class("infinity-section");
+    }
     bx.pack_start(&lab, true, true, 0);
+    // pack_end places each new child at the far end, so pack the toggle pill
+    // first and the accel label second: the pill ends up rightmost.
+    if let Some(on) = toggle {
+        let da = gtk::DrawingArea::new();
+        da.set_size_request(34, 19);
+        da.set_halign(gtk::Align::Center);
+        da.set_valign(gtk::Align::Center);
+        da.set_can_focus(false);
+        da.connect_draw(move |_, cr| {
+            let (w, h) = (34.0, 19.0);
+            let r = h / 2.0;
+            let track = if on { ACC } else { SURFACE1 };
+            let (tr, tg, tb) = track.rgb();
+            cr.set_source_rgba(tr, tg, tb, 1.0);
+            pill_path(cr, 0.0, 0.0, w, h, r);
+            let _ = cr.fill();
+            if !on {
+                let (br, bg, bb) = T1.rgb();
+                cr.set_source_rgba(br, bg, bb, 0.15);
+                cr.set_line_width(1.0);
+                pill_path(cr, 0.5, 0.5, w - 1.0, h - 1.0, r - 0.5);
+                let _ = cr.stroke();
+            }
+            cr.set_source_rgba(1.0, 1.0, 1.0, 1.0);
+            let kx = if on { w - r } else { r };
+            cr.arc(kx, h / 2.0, 6.5, 0.0, std::f64::consts::PI * 2.0);
+            let _ = cr.fill();
+            glib::Propagation::Proceed
+        });
+        bx.pack_end(&da, false, false, 0);
+    }
     if let Some(a) = accel {
         let al = gtk::Label::new(Some(a));
         al.set_xalign(1.0);
@@ -576,7 +635,19 @@ pub fn menu_item_ic(label: &str, icon: Ic, accel: Option<&str>, sensitive: bool,
     if let Some(cb) = cb {
         mi.connect_activate(move |_| cb());
     }
+    if tick {
+        mi.style_context().add_class("infinity-checked");
+    }
     mi
+}
+
+pub fn menu_item_ic(label: &str, icon: Ic, accel: Option<&str>, sensitive: bool, cb: Option<Box<dyn Fn()>>) -> gtk::MenuItem {
+    menu_item_build(label, icon, accel, sensitive, cb, false, None)
+}
+
+/// Menu row with a trailing Win11 switch pill (no checkmark dot).
+pub fn menu_toggle_item(label: &str, icon: Ic, accel: Option<&str>, on: bool, cb: Box<dyn Fn()>) -> gtk::MenuItem {
+    menu_item_build(label, icon, accel, true, Some(cb), false, Some(on))
 }
 
 pub fn menu_item(label: &str, icon: Option<&str>, accel: Option<&str>, sensitive: bool, cb: Box<dyn Fn()>) -> gtk::MenuItem {
@@ -590,7 +661,7 @@ fn sub_item(label: &str, sub: &gtk::Menu) -> gtk::MenuItem {
 }
 
 fn dead_item(label: &str) -> gtk::MenuItem {
-    menu_item_ic(label, Ic::No, None, false, None)
+    menu_item_build(label, Ic::No, None, false, None, true, None)
 }
 
 pub fn ctx_menu() -> gtk::Menu {
@@ -2692,7 +2763,7 @@ impl Win {
     }
 
     fn send_to_menu(self: &Rc<Self>, paths: &[PathBuf]) -> Option<gtk::Menu> {
-        let sub = gtk::Menu::new();
+        let sub = ctx_menu();
         let mut n = 0;
         let spawn = |argv: Vec<String>| {
             let w = self.weak();
@@ -2878,15 +2949,15 @@ impl Win {
 
     pub fn glass(&self, delta: Option<f64>) {
         let v = match delta {
-            None => 0.24,
-            Some(d) => (cfg_get(|c| c.glass) + d).clamp(0.0, 1.0),
+            None => GLASS_ALPHA_DEFAULT,
+            Some(d) => (cfg_get(|c| c.glass) + d / 2.0).clamp(GLASS_ALPHA_MIN, GLASS_ALPHA_MAX),
         };
         cfg_set(|c| {
             c.glass = (v * 100.0).round() / 100.0;
             c.appearance = "glass".into();
         });
         crate::app::reload_appearance();
-        self.say(&format!("glass tint {}%", (v * 100.0).round()), ACC);
+        self.say(&format!("acrylic opacity {}%", (v * 100.0).round()), ACC);
         self.window.queue_draw();
     }
 
@@ -2894,7 +2965,7 @@ impl Win {
         cfg_set(|c| c.appearance = appearance.to_string());
         crate::app::reload_appearance();
         self.say(
-            if appearance == "glass" { "Transparent glass theme (Ctrl+± adjusts tint)" } else { "Opaque Windows 11-style theme" },
+            if appearance == "glass" { "Glass (acrylic) theme (Ctrl+± adjusts opacity)" } else { "Opaque Windows 11-style theme" },
             ACC,
         );
     }
@@ -3182,8 +3253,7 @@ impl Win {
         m.append(&menu_item("Pin to Sidebar", Some("view-pin-symbolic"), Some("Ctrl+D"), true, self.cb(|w| w.add_bookmark(None))));
         m.append(&menu_item("Open in New Tab", Some("tab-new"), Some("Ctrl+T"), true, self.cb(|w| w.open_tab(None, true, None))));
         m.append(&menu_item("Open in New Window", Some("window-new"), Some("Ctrl+N"), true, self.cb(|w| w.new_window_here())));
-        let hl = format!("{} Hidden Files", if cfg_get(|c| c.hidden) { "Hide" } else { "Show" });
-        m.append(&menu_item(&hl, None, Some("Ctrl+H"), true, self.cb(|w| w.toggle_hidden())));
+        m.append(&menu_toggle_item("Hidden Files", Ic::No, Some("Ctrl+H"), cfg_get(|c| c.hidden), self.cb(|w| w.toggle_hidden())));
         m.append(&gtk::SeparatorMenuItem::new());
         m.append(&menu_item("Properties…", Some("document-properties"), None, true, self.cb(move |w| w.props(vec![cwd.clone()]))));
         self.popup(&m, ev);
@@ -3294,10 +3364,10 @@ impl Win {
             m.append(&menu_item(&format!("Automatic ({})", auto.name()), None, None, true, self.cb(move |w| w.set_mode(auto, false))));
         }
         m.append(&gtk::SeparatorMenuItem::new());
-        m.append(&menu_item("Details Pane", cfg_get(|c| c.details).then_some(TICK), Some("Alt+P"), true, self.cb(|w| w.toggle_details())));
-        m.append(&menu_item("Terminal", self.term.panel.is_visible().then_some(TICK), Some("F12"), true, self.cb(|w| w.toggle_term())));
-        m.append(&menu_item("Split View", self.split_on.get().then_some(TICK), Some("Ctrl+\\"), true, self.cb(|w| w.toggle_split())));
-        m.append(&menu_item("Hidden Files", cfg_get(|c| c.hidden).then_some(TICK), Some("Ctrl+H"), true, self.cb(|w| w.toggle_hidden())));
+        m.append(&menu_toggle_item("Details Pane", Ic::No, Some("Alt+P"), cfg_get(|c| c.details), self.cb(|w| w.toggle_details())));
+        m.append(&menu_toggle_item("Terminal", Ic::No, Some("F12"), self.term.panel.is_visible(), self.cb(|w| w.toggle_term())));
+        m.append(&menu_toggle_item("Split View", Ic::No, Some("Ctrl+\\"), self.split_on.get(), self.cb(|w| w.toggle_split())));
+        m.append(&menu_toggle_item("Hidden Files", Ic::No, Some("Ctrl+H"), cfg_get(|c| c.hidden), self.cb(|w| w.toggle_hidden())));
         m
     }
 
@@ -3324,11 +3394,21 @@ impl Win {
         let (appearance, theme) = cfg_get(|c| (c.appearance.clone(), c.theme.clone()));
         m.append(&dead_item("Appearance"));
         m.append(&menu_item("Opaque (Windows 11-style)", (appearance == "opaque").then_some(TICK), None, true, self.cb(|w| w.set_appearance("opaque"))));
-        m.append(&menu_item("Transparent glass", (appearance == "glass").then_some(TICK), Some("Ctrl+±"), true, self.cb(|w| w.set_appearance("glass"))));
+        m.append(&menu_item("Glass (acrylic)", (appearance == "glass").then_some(TICK), Some("Ctrl+±"), true, self.cb(|w| w.set_appearance("glass"))));
         m.append(&gtk::SeparatorMenuItem::new());
-        m.append(&dead_item("Theme"));
-        for (key, label) in [("system", "System"), ("dark", "Dark"), ("light", "Light")] {
-            m.append(&menu_item(label, (theme == key).then_some(TICK), None, true, self.cb(move |w| w.set_theme(key))));
+        if let Some(dark) = sys::component_theme_dark() {
+            // The Settings app owns the theme for this app: show the effective
+            // value but do not let the menu change it.
+            m.append(&dead_item("Theme (set in Settings)"));
+            let eff = if dark { "dark" } else { "light" };
+            for (key, label) in [("dark", "Dark"), ("light", "Light")] {
+                m.append(&menu_item(label, (eff == key).then_some(TICK), None, false, self.cb(move |w| w.set_theme(key))));
+            }
+        } else {
+            m.append(&dead_item("Theme"));
+            for (key, label) in [("system", "System"), ("dark", "Dark"), ("light", "Light")] {
+                m.append(&menu_item(label, (theme == key).then_some(TICK), None, true, self.cb(move |w| w.set_theme(key))));
+            }
         }
         m.append(&gtk::SeparatorMenuItem::new());
         m.append(&menu_item("This PC (disks)", Some("drive-harddisk"), None, true, self.cb(|w| w.open_this_pc())));
