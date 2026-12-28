@@ -58,7 +58,11 @@ fn load_cfg() -> Cfg {
     if let Some(v) = d.get("glass").and_then(|v| v.as_f64()) {
         // Configs written before the acrylic rework stored very low alpha
         // (0.24) that was unreadable; migrate those to the new default.
-        c.glass = if v < 0.80 { crate::theme::GLASS_ALPHA_DEFAULT } else { v.clamp(crate::theme::GLASS_ALPHA_MIN, crate::theme::GLASS_ALPHA_MAX) };
+        c.glass = if !v.is_finite() || v < 0.50 {
+            crate::theme::GLASS_ALPHA_DEFAULT
+        } else {
+            v.clamp(crate::theme::GLASS_ALPHA_MIN, crate::theme::GLASS_ALPHA_MAX)
+        };
     }
     // Existing configs have no appearance key: they migrate to opaque.
     if let Some(v) = d.get("appearance").and_then(|v| v.as_str()) {

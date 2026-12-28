@@ -29,7 +29,7 @@ pub const STATUS_H: f64 = 32.0;
 pub const SEARCH_W: f64 = 300.0;
 /// Header/tab band alpha: solid in the opaque default, acrylic in glass.
 pub fn band_a() -> f64 {
-    surface_alpha(0.94)
+    surface_alpha(glass_alpha() - 0.03)
 }
 pub const CAP_H: f64 = 34.0;
 pub const CAP_X_W: f64 = 40.0;
@@ -516,6 +516,14 @@ thread_local! {
     static WINDOWS: RefCell<Vec<Rc<Win>>> = const { RefCell::new(Vec::new()) };
     static HOLDS: RefCell<HashMap<u64, gio::ApplicationHoldGuard>> = RefCell::new(HashMap::new());
     static CLOUD_WINDOWS: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new());
+    static AUTOMOUNT_TRIED: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
+}
+
+fn volume_id(vol: &gio::Volume) -> String {
+    vol.uuid()
+        .map(|u| u.to_string())
+        .or_else(|| vol.identifier("unix-device").map(|d| d.to_string()))
+        .unwrap_or_default()
 }
 
 static NEXT_WIN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -677,8 +685,15 @@ fn templates() -> Vec<PathBuf> {
     if t == model::home() || !t.is_dir() {
         return vec![];
     }
-    let mut v: Vec<PathBuf> = std::fs::read_dir(&t).map(|rd| rd.flatten().map(|d| d.path()).collect()).unwrap_or_default();
+    let mut v: Vec<PathBuf> = std::fs::read_dir(&t)
+        .map(|rd| rd.flatten().map(|d| d.path()).collect())
+        .unwrap_or_default();
+    v.retain(|p| {
+        let name = file_name(p);
+        !name.starts_with('.') && std::fs::metadata(p).map(|m| m.is_file()).unwrap_or(false)
+    });
     v.sort_by(|a, b| file_name(a).cmp(&file_name(b)));
+    v.truncate(24);
     v
 }
 
@@ -1144,7 +1159,7 @@ impl Win {
             // refresh the sidebar and This PC without a manual reload.
             let mon = gio::VolumeMonitor::get();
             macro_rules! watch {
-                ($sig:ident) => {{
+                ($sig:ident, $auto:expr) => {{
                     let ww = w.weak();
                     mon.$sig(move |_, _| {
                         // Defer: signals can fire while state is borrowed.
@@ -1156,18 +1171,31 @@ impl Win {
                                     if w.st().t().virt.as_ref().map(|v| v.pc).unwrap_or(false) {
                                         w.redraw();
                                     }
+                                    if $auto {
+                                        w.automount_removable();
+                                    }
                                 }
                             }
                         });
                     });
                 }};
             }
-            watch!(connect_volume_added);
-            watch!(connect_volume_removed);
-            watch!(connect_mount_added);
-            watch!(connect_mount_removed);
-            watch!(connect_drive_connected);
-            watch!(connect_drive_disconnected);
+            watch!(connect_volume_added, true);
+            watch!(connect_volume_removed, false);
+            watch!(connect_mount_added, false);
+            watch!(connect_mount_removed, false);
+            watch!(connect_drive_connected, true);
+            watch!(connect_drive_disconnected, false);
+        }
+        {
+            let ww = w.weak();
+            glib::idle_add_local_once(move || {
+                if let Some(w) = ww.upgrade() {
+                    if w.alive.get() {
+                        w.automount_removable();
+                    }
+                }
+            });
         }
         w.refresh_badges();
         w.every(3000, |w| w.tick_slow());
@@ -2394,6 +2422,22 @@ impl Win {
                 return;
             }
         };
+        // Remember this volume so the hotplug automount does not immediately
+        // mount it again after the user unmounts or ejects it.
+        let mon = gio::VolumeMonitor::get();
+        let vid = mon
+            .volumes()
+            .into_iter()
+            .find(|v| v.get_mount().as_ref().map(|m| m == &mount).unwrap_or(false))
+            .map(|v| volume_id(&v))
+            .filter(|s| !s.is_empty())
+            .or_else(|| mount.uuid().map(|u| u.to_string()))
+            .unwrap_or_default();
+        if !vid.is_empty() {
+            AUTOMOUNT_TRIED.with(|s| {
+                s.borrow_mut().insert(vid);
+            });
+        }
         let cwd = self.st().t().cwd.clone();
         if cwd.starts_with(path) {
             self.navigate(&model::home(), true, None);
@@ -2852,6 +2896,11 @@ impl Win {
 
     pub fn term_cd(&self, path: Option<&Path>) {
         let path = path.map(Path::to_path_buf).unwrap_or_else(|| self.st().t().cwd.clone());
+        // On first open or a respawn the shell is not ready yet: start it
+        // directly in the requested folder instead of cd'ing afterwards.
+        if !self.term.available() || self.term.pid.get() <= 0 {
+            self.term.set_pending_cwd(&path);
+        }
         self.show_term(true);
         if !self.term.available() {
             self.say("terminal needs VTE — sudo apt install libvte-2.91-0", AMBER);
@@ -2869,6 +2918,43 @@ impl Win {
         *self.term.last_cwd.borrow_mut() = Some(path.clone());
         self.term.send(&format!("\x15 cd -- {}\n", sys::quote_path(&path)));
         self.say(&format!("terminal → {}", pretty(&path)), ACC);
+    }
+
+    pub fn automount_removable(self: &Rc<Self>) {
+        let mon = gio::VolumeMonitor::get();
+        for vol in mon.volumes() {
+            if vol.get_mount().is_some() || !vol.can_mount() {
+                continue;
+            }
+            // Never automount internal partitions: only removable/ejectable drives.
+            let removable = vol.drive().map(|d| d.is_removable() || d.can_eject()).unwrap_or(false);
+            if !removable {
+                continue;
+            }
+            let id = volume_id(&vol);
+            if id.is_empty() {
+                continue;
+            }
+            if !AUTOMOUNT_TRIED.with(|s| s.borrow_mut().insert(id)) {
+                continue;
+            }
+            let name = vol.name().to_string();
+            let op = gtk::MountOperation::new(Some(&self.window));
+            let w = self.weak();
+            vol.mount(gio::MountMountFlags::NONE, Some(&op), None::<&gio::Cancellable>, move |r| {
+                let Some(w) = w.upgrade() else { return };
+                match r {
+                    Ok(()) => {
+                        w.say(&format!("{name} mounted"), ACC);
+                        w.load_places();
+                    }
+                    Err(e) => {
+                        w.say(&format!("Could not mount {name}: {}", friendly_mount_error(&e)), RED);
+                        w.load_places();
+                    }
+                }
+            });
+        }
     }
 
     pub fn toggle_focus(&self) {
@@ -2958,7 +3044,7 @@ impl Win {
     pub fn glass(&self, delta: Option<f64>) {
         let v = match delta {
             None => GLASS_ALPHA_DEFAULT,
-            Some(d) => (cfg_get(|c| c.glass) + d / 2.0).clamp(GLASS_ALPHA_MIN, GLASS_ALPHA_MAX),
+            Some(d) => (cfg_get(|c| c.glass) + d).clamp(GLASS_ALPHA_MIN, GLASS_ALPHA_MAX),
         };
         cfg_set(|c| {
             c.glass = (v * 100.0).round() / 100.0;
@@ -3009,6 +3095,9 @@ impl Win {
 
     /// Mount an unmounted volume (udisks2 via GIO) and open it.
     pub fn mount_volume(self: &Rc<Self>, id: &str) {
+        AUTOMOUNT_TRIED.with(|s| {
+            s.borrow_mut().remove(id);
+        });
         let Some(vol) = sys::volume_by_id(id) else {
             self.say("That drive is no longer available", RED);
             self.load_places();
@@ -3154,6 +3243,8 @@ impl Win {
             let f = if files.is_empty() { paths.clone() } else { files };
             sub.append(&menu_item("Other Application…", None, None, true, self.cb(move |w| w.choose_app(&f))));
             m.append(&sub_item("Open With", &sub));
+            let term_dir = if one.is_dir { one.path.clone() } else { parent(&one.path) };
+            m.append(&menu_item("Open in Terminal", Some("utilities-terminal"), Some("F4"), true, self.cb(move |w| w.term_cd(Some(&term_dir)))));
         }
         if virt {
             let (p, n) = (parent(&one.path), one.name.clone());
@@ -3257,7 +3348,7 @@ impl Win {
         m.append(&sub_item("View", &view));
         m.append(&sub_item("Sort By", &self.sort_menu()));
         m.append(&gtk::SeparatorMenuItem::new());
-        m.append(&menu_item("Terminal Here", Some("utilities-terminal"), Some("F4"), true, self.cb(|w| w.term_cd(None))));
+        m.append(&menu_item("Open Terminal Here", Some("utilities-terminal"), Some("F4"), true, self.cb(|w| w.term_cd(None))));
         m.append(&menu_item("Pin to Sidebar", Some("view-pin-symbolic"), Some("Ctrl+D"), true, self.cb(|w| w.add_bookmark(None))));
         m.append(&menu_item("Open in New Tab", Some("tab-new"), Some("Ctrl+T"), true, self.cb(|w| w.open_tab(None, true, None))));
         m.append(&menu_item("Open in New Window", Some("window-new"), Some("Ctrl+N"), true, self.cb(|w| w.new_window_here())));

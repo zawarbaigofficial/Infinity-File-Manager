@@ -16,9 +16,9 @@ const fn slot(i: u32) -> Col {
 
 /// Readable acrylic range: below the minimum the window surface and menus
 /// lose contrast in both the light and the dark palette.
-pub const GLASS_ALPHA_MIN: f64 = 0.88;
-pub const GLASS_ALPHA_MAX: f64 = 0.98;
-pub const GLASS_ALPHA_DEFAULT: f64 = 0.92;
+pub const GLASS_ALPHA_MIN: f64 = 0.70;
+pub const GLASS_ALPHA_MAX: f64 = 0.95;
+pub const GLASS_ALPHA_DEFAULT: f64 = 0.82;
 
 thread_local! {
     static DARK: Cell<bool> = const { Cell::new(true) };
@@ -220,16 +220,24 @@ entry.infinity-search selection, entry.infinity-loc selection { background-color
 .infinity-pick button.suggested-action { background: {MAUVE}; color: {BASE}; font-weight: 600; }
 .infinity-pick button.suggested-action:hover { background: {LAV}; }
 
-menu, .context-menu { background-color: {MENU@0.97}; border: 1px solid {T1@0.10}; border-radius: 10px;
+menu, .context-menu { background-color: {MENU@0.94}; border: 1px solid {T1@0.10}; border-radius: 10px;
                       padding: 5px; box-shadow: 0 4px 16px {CRUST@0.40}; }
-menu menuitem { color: {T1}; min-height: 30px; padding: 5px 10px; border-radius: 6px; margin: 1px 0;
+menu menuitem, .context-menu menuitem { color: {T1}; min-height: 30px; padding: 5px 10px; border-radius: 6px; margin: 1px 0;
                 font-family: {UICSS}; font-size: 12px; }
+menu menuitem label, menu menuitem image, .context-menu menuitem label, .context-menu menuitem image {
+    color: {T1}; }
 menu menuitem:hover { background-color: {T1@0.08}; background-image: none; }
+menu menuitem:hover label, menu menuitem:hover image, .context-menu menuitem:hover label,
+.context-menu menuitem:hover image { color: {T1}; }
 menu menuitem:active { background-color: {T1@0.12}; }
-menu menuitem:disabled label { color: {T1@0.35}; }
-menu menuitem .accel { color: {T1@0.45}; font-family: {MONOCSS}; font-size: 10px; }
-menu separator { background-color: {T1@0.09}; margin: 5px 10px; min-height: 1px; }
-menu arrow { color: {T1@0.5}; }
+menu menuitem:active label, menu menuitem:active image, .context-menu menuitem:active label,
+.context-menu menuitem:active image { color: {T1}; }
+menu menuitem:disabled, menu menuitem:disabled label, menu menuitem:disabled image,
+menu menuitem:disabled .accel, .context-menu menuitem:disabled, .context-menu menuitem:disabled label,
+.context-menu menuitem:disabled image, .context-menu menuitem:disabled .accel { color: {T1@0.35}; }
+menu menuitem .accel, .context-menu menuitem .accel { color: {T1}; font-family: {MONOCSS}; font-size: 10px; }
+menu separator, .context-menu separator { background-color: {T1@0.09}; margin: 5px 10px; min-height: 1px; }
+menu arrow, .context-menu arrow { color: {T1}; }
 menu menuitem.infinity-checked label, .infinity-checked label { font-weight: 600; }
 menu menuitem image.infinity-check, .infinity-check { color: {MAUVE}; }
 menu menuitem label.infinity-section, label.infinity-section { color: {T2}; font-size: 11px; font-weight: 600; }
@@ -355,12 +363,12 @@ pub fn css() -> String {
                     (Some(a), Some(c)) => {
                         // Opaque appearance forces window-level surfaces solid.
                         // Glass keeps them readable: BASE/MANTLE/MENU never go
-                        // below 0.90 there; CRUST shadows stay free to fade.
+                        // below 0.80 there; CRUST shadows stay free to fade.
                         let a = if !glass_mode() && matches!(name, "BASE" | "MANTLE" | "MENU" | "CRUST") {
                             "1".to_string()
                         } else if glass_mode() && matches!(name, "BASE" | "MANTLE" | "MENU") {
                             let v: f64 = a.parse().unwrap_or(1.0);
-                            format!("{}", v.max(0.90))
+                            format!("{}", v.max(0.80))
                         } else {
                             a.to_string()
                         };
@@ -448,9 +456,54 @@ mod tests {
         let bg = window_bg();
         assert!(bg.contains("rgba("), "glass window background should be rgba: {bg}");
         assert!(!bg.contains("transparent"), "glass must not be transparent: {bg}");
-        assert!(alpha_after("entry.infinity-search") >= 0.9);
+        assert_eq!(GLASS_ALPHA_DEFAULT, 0.82);
+        assert!(GLASS_ALPHA_DEFAULT <= 0.85);
+        assert!(alpha_after("entry.infinity-search") >= 0.80);
         set_glass_mode(false);
         set_glass_alpha(GLASS_ALPHA_DEFAULT);
+    }
+
+    fn rule_color(selector: &str) -> String {
+        let css = css();
+        let idx = css.find(selector).unwrap_or_else(|| panic!("missing selector {selector}"));
+        let rest = &css[idx..];
+        let cidx = rest.find("color:").unwrap_or_else(|| panic!("missing color for {selector}"));
+        let rest = &rest[cidx + "color:".len()..];
+        let end = rest.find(';').unwrap();
+        rest[..end].trim().to_string()
+    }
+
+    fn parse_rgb(s: &str) -> (u8, u8, u8) {
+        let s = s.trim();
+        if let Some(hex) = s.strip_prefix('#') {
+            let v = u32::from_str_radix(hex, 16).unwrap();
+            return (((v >> 16) & 255) as u8, ((v >> 8) & 255) as u8, (v & 255) as u8);
+        }
+        let inner = s.strip_prefix("rgba(").or_else(|| s.strip_prefix("rgb("))
+            .unwrap_or_else(|| panic!("not a colour: {s}"));
+        let inner = inner.trim_end_matches(')');
+        let mut parts = inner.split(',').map(|x| x.trim().parse::<f64>().unwrap());
+        (
+            parts.next().unwrap().round() as u8,
+            parts.next().unwrap().round() as u8,
+            parts.next().unwrap().round() as u8,
+        )
+    }
+
+    #[test]
+    fn css_menu_colours_are_readable_in_light_and_dark() {
+        set_glass_mode(false);
+        set_dark(false);
+        let css = css();
+        let idx = css.find("menu, .context-menu { background-color:").unwrap();
+        let rest = &css[idx + "menu, .context-menu { background-color:".len()..];
+        let bg = rest[..rest.find(';').unwrap()].trim();
+        let (r, g, b) = parse_rgb(bg);
+        assert!(r >= 200 && g >= 200 && b >= 200, "light menu background should be light: {bg}");
+        assert_eq!(rule_color("menu menuitem label"), "#4c4f69");
+        set_dark(true);
+        assert_eq!(rule_color("menu menuitem label"), "#eff1f5");
+        set_dark(true);
     }
 
     #[test]

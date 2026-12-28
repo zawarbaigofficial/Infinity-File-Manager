@@ -114,6 +114,7 @@ pub struct Term {
     pub term: RefCell<Option<gtk::Widget>>,
     pub pid: Rc<Cell<i32>>,
     pub last_cwd: RefCell<Option<PathBuf>>,
+    pending_cwd: RefCell<Option<PathBuf>>,
     shell: String,
     hooks: Hooks,
     tried: Cell<bool>,
@@ -129,6 +130,7 @@ impl Term {
             term: RefCell::new(None),
             pid: Rc::new(Cell::new(0)),
             last_cwd: RefCell::new(None),
+            pending_cwd: RefCell::new(None),
             shell,
             hooks,
             tried: Cell::new(false),
@@ -234,8 +236,14 @@ impl Term {
         self.spawn(&cwd);
     }
 
+    pub fn set_pending_cwd(&self, cwd: &Path) {
+        *self.pending_cwd.borrow_mut() = Some(cwd.to_path_buf());
+    }
+
     pub fn spawn(&self, cwd: &Path) {
         let (Some(v), Some(raw)) = (Term::vte(), self.raw()) else { return };
+        let pending = self.pending_cwd.borrow_mut().take();
+        let cwd = pending.as_deref().unwrap_or(cwd);
         let wd = CString::new(cwd.as_os_str().as_encoded_bytes()).unwrap_or_default();
         let sh = CString::new(self.shell.clone()).unwrap_or_default();
         let env = CString::new("INFINITY=1").unwrap();

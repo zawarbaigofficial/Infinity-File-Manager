@@ -135,11 +135,30 @@ pub fn create_file(parent_: &Path, name: &str, template: Option<&Path>) -> Resul
         return Err(format!("“{name}” already exists"));
     }
     match template {
-        Some(t) => fs::copy(t, &p).map(|_| ()),
-        None => fs::OpenOptions::new().write(true).create_new(true).open(&p).map(|_| ()),
+        Some(t) => {
+            let meta = fs::metadata(t).map_err(|e| io_msg(&e))?;
+            if !meta.is_file() {
+                return Err(format!("“{}” is not a file template", file_name(t)));
+            }
+            let mut src = fs::File::open(t).map_err(|e| io_msg(&e))?;
+            let mut dst = fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&p)
+                .map_err(|e| io_msg(&e))?;
+            let res = std::io::copy(&mut src, &mut dst).and_then(|_| fs::set_permissions(&p, meta.permissions()));
+            if let Err(e) = res {
+                drop(dst);
+                let _ = fs::remove_file(&p);
+                return Err(io_msg(&e));
+            }
+            Ok(p)
+        }
+        None => {
+            fs::OpenOptions::new().write(true).create_new(true).open(&p).map(|_| ()).map_err(|e| io_msg(&e))?;
+            Ok(p)
+        }
     }
-    .map_err(|e| io_msg(&e))?;
-    Ok(p)
 }
 
 pub fn bulk_rename(pairs: &[(PathBuf, String)]) -> Result<Vec<(PathBuf, PathBuf)>, String> {
@@ -780,6 +799,36 @@ mod tests {
         let tpl = t.write("tpl.txt", "hello");
         create_file(&t.0, "from-tpl.txt", Some(&tpl)).unwrap();
         assert_eq!(t.read("from-tpl.txt"), "hello");
+    }
+
+    #[test]
+    fn create_from_template_copies_content_and_permissions() {
+        let t = Tmp::new();
+        let tpl = t.write("run.sh", "#!/bin/sh\necho hi\n");
+        fs::set_permissions(&tpl, fs::Permissions::from_mode(0o755)).unwrap();
+        let f = create_file(&t.0, "new.sh", Some(&tpl)).unwrap();
+        assert_eq!(t.read("new.sh"), "#!/bin/sh\necho hi\n");
+        assert_eq!(fs::metadata(&f).unwrap().permissions().mode() & 0o777, 0o755);
+    }
+
+    #[test]
+    fn create_from_directory_template_is_rejected() {
+        let t = Tmp::new();
+        let dir = t.p("tpl-dir");
+        fs::create_dir(&dir).unwrap();
+        let err = create_file(&t.0, "nope.txt", Some(&dir)).unwrap_err();
+        assert!(err.contains("not a file template"), "{err}");
+        assert!(!t.p("nope.txt").exists());
+    }
+
+    #[test]
+    fn create_from_template_does_not_truncate_existing_dest() {
+        let t = Tmp::new();
+        let tpl = t.write("tpl.txt", "NEW");
+        let dest = t.write("keep.txt", "OLD");
+        assert!(create_file(&t.0, "keep.txt", Some(&tpl)).is_err());
+        assert_eq!(t.read("keep.txt"), "OLD");
+        assert_eq!(fs::metadata(&dest).unwrap().len(), 3);
     }
 
     #[test]
