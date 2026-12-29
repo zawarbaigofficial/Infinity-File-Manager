@@ -27,9 +27,9 @@ pub const CMD_H: f64 = 46.0;
 pub const HEAD_H: f64 = TAB_H + ADDR_H + CMD_H;
 pub const STATUS_H: f64 = 32.0;
 pub const SEARCH_W: f64 = 300.0;
-/// Header/tab band alpha: solid in the opaque default, acrylic in glass.
+/// Header/tab band alpha: solid opaque, <=0.15 tint over single glass layer.
 pub fn band_a() -> f64 {
-    surface_alpha(glass_alpha() - 0.03)
+    if glass_mode() { tint_alpha() } else { 1.0 }
 }
 pub const CAP_H: f64 = 34.0;
 pub const CAP_X_W: f64 = 40.0;
@@ -2922,6 +2922,10 @@ impl Win {
 
     pub fn automount_removable(self: &Rc<Self>) {
         let mon = gio::VolumeMonitor::get();
+        // Forget volumes that are gone, so reinserting the same drive
+        // automounts again; an ejected-but-present volume stays tried.
+        let present: Vec<String> = mon.volumes().iter().map(volume_id).collect();
+        AUTOMOUNT_TRIED.with(|s| s.borrow_mut().retain(|id| present.contains(id)));
         for vol in mon.volumes() {
             if vol.get_mount().is_some() || !vol.can_mount() {
                 continue;
@@ -2935,7 +2939,7 @@ impl Win {
             if id.is_empty() {
                 continue;
             }
-            if !AUTOMOUNT_TRIED.with(|s| s.borrow_mut().insert(id)) {
+            if !AUTOMOUNT_TRIED.with(|s| s.borrow_mut().insert(id.clone())) {
                 continue;
             }
             let name = vol.name().to_string();
@@ -2949,6 +2953,11 @@ impl Win {
                         w.load_places();
                     }
                     Err(e) => {
+                        // Clear the tried mark so the next hotplug or a
+                        // manual Mount can retry (no immediate retry loop).
+                        AUTOMOUNT_TRIED.with(|s| {
+                            s.borrow_mut().remove(&id);
+                        });
                         w.say(&format!("Could not mount {name}: {}", friendly_mount_error(&e)), RED);
                         w.load_places();
                     }
@@ -3044,19 +3053,22 @@ impl Win {
     pub fn glass(&self, delta: Option<f64>) {
         let v = match delta {
             None => GLASS_ALPHA_DEFAULT,
-            Some(d) => (cfg_get(|c| c.glass) + d).clamp(GLASS_ALPHA_MIN, GLASS_ALPHA_MAX),
+            Some(d) => (sys::effective_glass_alpha() + d).clamp(GLASS_ALPHA_MIN, GLASS_ALPHA_MAX),
         };
         cfg_set(|c| {
             c.glass = (v * 100.0).round() / 100.0;
             c.appearance = "glass".into();
         });
+        sys::write_settings_glass("glass", v);
         crate::app::reload_appearance();
         self.say(&format!("acrylic opacity {}%", (v * 100.0).round()), ACC);
         self.window.queue_draw();
     }
 
     pub fn set_appearance(&self, appearance: &str) {
+        let alpha = sys::effective_glass_alpha();
         cfg_set(|c| c.appearance = appearance.to_string());
+        sys::write_settings_glass(appearance, alpha);
         crate::app::reload_appearance();
         self.say(
             if appearance == "glass" { "Glass (acrylic) theme (Ctrl+± adjusts opacity)" } else { "Opaque Windows 11-style theme" },
@@ -3490,7 +3502,7 @@ impl Win {
     /// dark/light theme, both persisted in the config file.
     pub fn settings_menu(self: &Rc<Self>) -> gtk::Menu {
         let m = ctx_menu();
-        let (appearance, theme) = cfg_get(|c| (c.appearance.clone(), c.theme.clone()));
+        let (appearance, theme) = (sys::effective_appearance(), cfg_get(|c| c.theme.clone()));
         m.append(&dead_item("Appearance"));
         m.append(&menu_item("Opaque (Windows 11-style)", (appearance == "opaque").then_some(TICK), None, true, self.cb(|w| w.set_appearance("opaque"))));
         m.append(&menu_item("Glass (acrylic)", (appearance == "glass").then_some(TICK), Some("Ctrl+±"), true, self.cb(|w| w.set_appearance("glass"))));

@@ -206,9 +206,9 @@ fn fm1_open(method: &str, uris: Vec<String>) {
     let _ = Duration::ZERO;
 }
 
-/// Re-apply appearance/theme after a Settings change: palette slots make the
-/// cairo painting follow immediately; CSS and GTK's dark flag need a reload,
-/// and every window repaints.
+/// Re-apply appearance/theme after a Settings change: palette slots,
+/// filemanager_appearance/filemanager_glass_alpha live reload; CSS and GTK's
+/// dark flag need a reload, and every window repaints.
 pub fn reload_appearance() {
     sys::apply_appearance();
     CSS.with(|c| {
@@ -221,5 +221,14 @@ pub fn reload_appearance() {
     }
     for w in win::windows() {
         w.window.queue_draw();
+        w.header.queue_draw();
+        w.side.queue_draw();
+        w.preview.queue_draw();
+        w.status.queue_draw();
+        for c in w.canvases.iter() { c.queue_draw(); }
+        for c in w.caps.iter() { c.queue_draw(); }
+        w.loc.queue_draw();
+        w.search.queue_draw();
+        w.term.panel.queue_draw();
     }
 }

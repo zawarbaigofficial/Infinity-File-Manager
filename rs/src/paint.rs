@@ -25,6 +25,10 @@ fn git_col(c: char) -> Col {
     }
 }
 
+fn card_a(a: f64) -> f64 {
+    if crate::theme::glass_mode() { a.min(0.15) } else { a }
+}
+
 fn round_seg(cr: &Context, x: f64, y0: f64, w: f64, y1: f64, ru: f64, rd: f64) {
     cr.new_sub_path();
     cr.arc(x + w - ru, y0 + ru, ru, -PI / 2.0, 0.0);
@@ -36,16 +40,11 @@ fn round_seg(cr: &Context, x: f64, y0: f64, w: f64, y1: f64, ru: f64, rd: f64) {
 
 impl Win {
     pub fn draw_bg(&self, cr: &Context) {
-        // Opaque Windows 11-style surface by default; only the optional
-        // glass appearance lets the wallpaper through.
+        // CSS is transparent in glass, all other surfaces <= 0.15 tints, menus >= 0.92.
         cr.set_operator(gtk::cairo::Operator::Source);
-        setc(cr, GLASS, surface_alpha(cfg_get(|c| c.glass)));
+        setc(cr, GLASS, surface_alpha(glass_alpha()));
         let _ = cr.paint();
         cr.set_operator(gtk::cairo::Operator::Over);
-        if glass_mode() {
-            setc(cr, WASH, 0.035);
-            let _ = cr.paint();
-        }
     }
 
     pub fn draw_pane(self: &Rc<Self>, pane: &Pane, cr: &Context) {
@@ -191,7 +190,7 @@ impl Win {
         s.crumb_field = Some((fx, fy, fr - fx, fh));
         let hot = matches!(hover, Some(Hit::Crumb(_) | Hit::Chev(_) | Hit::Loc | Hit::Hist));
         rrect(cr, fx + 0.5, fy + 0.5, fr - fx - 1.0, fh - 1.0, 7.0);
-        setc(cr, BASE, 0.55);
+        setc(cr, if glass_mode() { T1 } else { BASE }, if glass_mode() { 0.08 } else { 0.55 });
         fill_p(cr);
         setc(cr, T1, if hot { 0.15 } else { 0.09 });
         cr.set_line_width(1.0);
@@ -451,9 +450,13 @@ impl Win {
                 let mon = matches!(&hov, Some(Hit::Mount(id)) if *id == d.id);
                 let (bw, bh) = (72.0, 28.0);
                 rrect(cr, x + 64.0, y + 64.0, bw, bh, 7.0);
-                setc(cr, ACC, if mon { 0.30 } else { 0.18 });
-                fill(cr);
-                pt.text(x + 64.0 + bw / 2.0, y + 64.0, "Mount").col(ACC).px(12.0).wt(600).center().vbox(bh).go();
+                let (bg, fg) = mount_button_colors(mon);
+                setc(cr, bg, 1.0);
+                fill_p(cr);
+                cr.set_line_width(1.0);
+                setc(cr, bg.mix(T1, 0.35), 1.0);
+                stroke(cr);
+                pt.text(x + 64.0 + bw / 2.0, y + 64.0, "Mount").col(fg).px(12.0).wt(600).center().vbox(bh).go();
                 s.hits.push((Hit::Mount(d.id.clone()), (x, y, cw, ch)));
             }
         }
@@ -794,7 +797,7 @@ impl Win {
         let dim = if e.hidden || s.cut.contains(&e.path) { 0.5 } else { 1.0 };
         let r = 10.0;
         rrect(cr, x, y, cw, bx, r);
-        setc(cr, CRUST, 0.50);
+        setc(cr, CRUST, card_a(0.50));
         fill(cr);
         let mut m = media::Meta::default();
         if e.kind == Kind::Video {
@@ -815,7 +818,7 @@ impl Win {
                 Some(sh) => {
                     draw_blur(cr, sh, x, y, cw, bx, r, 0.55 * dim);
                     rrect(cr, x, y, cw, bx, r);
-                    setc(cr, CRUST, 0.30);
+                    setc(cr, CRUST, card_a(0.30));
                     fill(cr);
                     draw_pic(cr, &sh.surf, sh.w, sh.h, x, y, cw, bx, r, false, dim);
                 }
@@ -1163,9 +1166,13 @@ impl Win {
                         let mon = matches!(hover, Some(Hit::Mount(id)) if *id == d.id);
                         let (bw, bh) = (52.0, 22.0);
                         rrect(cr, w - 16.0 - bw, y + 5.0, bw, bh, 6.0);
-                        setc(cr, ACC, if mon { 0.28 } else { 0.16 });
-                        fill(cr);
-                        pt.text(w - 16.0 - bw / 2.0, y + 5.0, "Mount").col(ACC).px(11.5).wt(600).center().vbox(bh).go();
+                        let (bg, fg) = mount_button_colors(mon);
+                        setc(cr, bg, 1.0);
+                        fill_p(cr);
+                        cr.set_line_width(1.0);
+                        setc(cr, bg.mix(T1, 0.35), 1.0);
+                        stroke(cr);
+                        pt.text(w - 16.0 - bw / 2.0, y + 5.0, "Mount").col(fg).px(11.5).wt(600).center().vbox(bh).go();
                         hits.push((Hit::Mount(d.id.clone()), (w - 16.0 - bw, y + 5.0, bw, bh)));
                         rw = bw + 8.0;
                     }
@@ -1542,7 +1549,7 @@ impl Win {
         let cr = pt.cr;
         let pic = media::thumb(&e.path, e.mtime, Kind::Video, None);
         rrect(cr, x, y, bw, bh, 8.0);
-        setc(cr, CRUST, 0.6);
+        setc(cr, CRUST, card_a(0.6));
         fill(cr);
         let hero = Hit::Hero(e.path.clone());
         let on = hover.as_ref() == Some(&hero);
@@ -1561,7 +1568,7 @@ impl Win {
             Some(sh) => {
                 draw_blur(cr, sh, x, y, bw, bh, 8.0, 0.5);
                 rrect(cr, x, y, bw, bh, 8.0);
-                setc(cr, CRUST, 0.3);
+                setc(cr, CRUST, card_a(0.3));
                 fill(cr);
                 draw_pic(cr, &sh.surf, sh.w, sh.h, x, y, bw, bh, 8.0, false, 1.0);
             }
@@ -1594,7 +1601,7 @@ impl Win {
         let first = pv_scroll as usize;
         let gut = 12.0 + 7.0 * n.to_string().len() as f64;
         rrect(cr, bx + 0.5, by + 0.5, bw - 1.0, bh - 1.0, 8.0);
-        setc(cr, CRUST, 0.45);
+        setc(cr, CRUST, card_a(0.45));
         fill_p(cr);
         setc(cr, T1, 0.08);
         cr.set_line_width(1.0);

@@ -351,7 +351,8 @@ impl<'b> Tx<'b> {
             y += (vb - h) / 2.0;
         }
         if self.shadow && !self.markup && (dark() || glass_mode()) {
-            cr.set_source_rgba(0.0, 0.0, 0.0, 0.30 * self.a);
+            let (r, g, b, a) = if dark() { (0.0, 0.0, 0.0, 0.30) } else { (1.0, 1.0, 1.0, 0.45) };
+            cr.set_source_rgba(r, g, b, a * self.a);
             cr.move_to(x, y + 1.0);
             pangocairo::functions::show_layout(cr, &lo);
         }

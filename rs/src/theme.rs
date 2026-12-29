@@ -16,9 +16,10 @@ const fn slot(i: u32) -> Col {
 
 /// Readable acrylic range: below the minimum the window surface and menus
 /// lose contrast in both the light and the dark palette.
-pub const GLASS_ALPHA_MIN: f64 = 0.70;
+pub const GLASS_ALPHA_MIN: f64 = 0.60;
 pub const GLASS_ALPHA_MAX: f64 = 0.95;
 pub const GLASS_ALPHA_DEFAULT: f64 = 0.82;
+pub const MENU_ALPHA_MIN: f64 = 0.92;
 
 thread_local! {
     static DARK: Cell<bool> = const { Cell::new(true) };
@@ -41,7 +42,7 @@ pub fn glass_mode() -> bool {
 }
 /// Store the acrylic opacity, clamped to the readable range.
 pub fn set_glass_alpha(a: f64) {
-    GLASS_ALPHA.with(|c| c.set(a.clamp(GLASS_ALPHA_MIN, GLASS_ALPHA_MAX)));
+    GLASS_ALPHA.with(|c| c.set(if a.is_finite() { a.clamp(GLASS_ALPHA_MIN, GLASS_ALPHA_MAX) } else { GLASS_ALPHA_DEFAULT }));
 }
 pub fn glass_alpha() -> f64 {
     GLASS_ALPHA.with(|c| c.get())
@@ -49,6 +50,10 @@ pub fn glass_alpha() -> f64 {
 /// Alpha for a full-window/band surface: opaque unless glass was chosen.
 pub fn surface_alpha(a: f64) -> f64 {
     if glass_mode() { a.clamp(GLASS_ALPHA_MIN, GLASS_ALPHA_MAX) } else { 1.0 }
+}
+/// Alpha for window tints: glass is subtle, opaque is full.
+pub fn tint_alpha() -> f64 {
+    if glass_mode() { 0.12 } else { 1.0 }
 }
 
 // Slot order: CRUST MANTLE BASE SURFACE0 SURFACE1 SURFACE2 MAUVE LAVENDER
@@ -129,6 +134,28 @@ pub const GREEN: Col = GREEN_;
 pub const VIOLET: Col = PINK;
 pub const WHITE: Col = Col(0xffffff);
 
+/// WCAG contrast ratio (1.0..=21.0) between two palette colours.
+pub fn contrast_ratio(a: Col, b: Col) -> f64 {
+    let linear = |c: f64| {
+        if c <= 0.03928 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+    };
+    let lum = |c: Col| {
+        let (r, g, b) = c.rgb();
+        0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+    };
+    let (hi, lo) = {
+        let (x, y) = (lum(a), lum(b));
+        if x > y { (x, y) } else { (y, x) }
+    };
+    (hi + 0.05) / (lo + 0.05)
+}
+
+/// Mount button (background, text): solid ACC, BASE text; hover shifts
+/// ACC toward T1 (lighter on dark, darker on light) so contrast grows.
+pub fn mount_button_colors(hover: bool) -> (Col, Col) {
+    (if hover { ACC.mix(T1, 0.18) } else { ACC }, BASE)
+}
+
 // Font stacks with a guaranteed fallback (DejaVu ships in the ISO) instead of
 // silently falling back with different metrics when Adwaita is absent.
 pub const UI: &str = "Adwaita Sans, DejaVu Sans, sans-serif";
@@ -192,7 +219,8 @@ pub const SX_OP: Col = SKY;
 pub const SX_TXT: Col = slot(21);
 
 const CSS_TPL: &str = r#"
-window.infinity-file-manager, window.infinity-file-manager > * { background: {WINBG}; }
+window.infinity-file-manager { background: {WINBG}; }
+window.infinity-file-manager > * { background: transparent; }
 .infinity-paned > separator { background: {T1@0.07}; background-image: none; border: none;
                            box-shadow: none; min-height: 1px; margin: 0; }
 .infinity-paned > separator:hover { background-color: {MAUVE@0.45}; }
@@ -202,16 +230,16 @@ window.infinity-file-manager, window.infinity-file-manager > * { background: {WI
 .infinity-split > separator:hover { background-color: transparent; background-image: image({MAUVE@0.55}); }
 
 entry.infinity-search, entry.infinity-loc {
-    background: {BASE@0.55}; background-image: none; color: {T1}; border: 1px solid {T1@0.09};
+    background: {ENTRYBG}; background-image: none; color: {T1}; border: 1px solid {T1@0.09};
     border-radius: 7px; box-shadow: none; font-family: {UICSS}; font-size: 13px;
     padding: 0 10px; min-height: 32px; caret-color: {MAUVE}; }
 entry.infinity-search:hover { border-color: {T1@0.15}; }
 entry.infinity-search:focus, entry.infinity-loc:focus {
-    border-color: {MAUVE@0.55}; background: {MANTLE@0.88}; box-shadow: inset 0 -2px {MAUVE}; }
+    border-color: {MAUVE@0.55}; background: {ENTRYFOCUSBG}; box-shadow: inset 0 -2px {MAUVE}; }
 entry.infinity-search image { color: {T2@0.6}; }
 entry.infinity-search selection, entry.infinity-loc selection { background-color: {MAUVE@0.40}; color: {T1}; }
 
-.infinity-pick { background: {MAUVE@0.16}; border: 1px solid {MAUVE@0.35}; border-radius: 10px; padding: 7px 10px; }
+.infinity-pick { background: {MAUVE@0.14}; border: 1px solid {MAUVE@0.35}; border-radius: 10px; padding: 7px 10px; }
 .infinity-pick label { color: {T1}; font-family: {UICSS}; font-size: 12px; }
 .infinity-pick label.dim { color: {T2@0.7}; }
 .infinity-pick button { background: {S0}; background-image: none; color: {T1}; border: none; border-radius: 7px;
@@ -319,10 +347,19 @@ pub fn css() -> String {
             "UICSS" => "'Adwaita Sans','DejaVu Sans',sans-serif".to_string(),
             "MONOCSS" => "'Adwaita Mono','DejaVu Sans Mono',monospace".to_string(),
             "WINBG" => if glass_mode() {
-                let (r, g, b) = BASE.rgb();
-                format!("rgba({},{},{},{})", (r * 255.0).round(), (g * 255.0).round(), (b * 255.0).round(), glass_alpha())
+                "transparent".to_string()
             } else {
                 BASE.hex()
+            },
+            "ENTRYBG" => {
+                let (r, g, b) = if glass_mode() { T1.rgb() } else { BASE.rgb() };
+                let a = if glass_mode() { 0.08 } else { 0.55 };
+                format!("rgba({},{},{},{})", (r * 255.0).round(), (g * 255.0).round(), (b * 255.0).round(), a)
+            },
+            "ENTRYFOCUSBG" => {
+                let (r, g, b) = if glass_mode() { MAUVE.rgb() } else { MANTLE.rgb() };
+                let a = if glass_mode() { 0.12 } else { 0.88 };
+                format!("rgba({},{},{},{})", (r * 255.0).round(), (g * 255.0).round(), (b * 255.0).round(), a)
             },
             _ => return None,
         })
@@ -361,14 +398,11 @@ pub fn css() -> String {
                 };
                 match (alpha, col(name)) {
                     (Some(a), Some(c)) => {
-                        // Opaque appearance forces window-level surfaces solid.
-                        // Glass keeps them readable: BASE/MANTLE/MENU never go
-                        // below 0.80 there; CRUST shadows stay free to fade.
                         let a = if !glass_mode() && matches!(name, "BASE" | "MANTLE" | "MENU" | "CRUST") {
                             "1".to_string()
-                        } else if glass_mode() && matches!(name, "BASE" | "MANTLE" | "MENU") {
+                        } else if glass_mode() && name == "MENU" {
                             let v: f64 = a.parse().unwrap_or(1.0);
-                            format!("{}", v.max(0.80))
+                            format!("{}", v.max(MENU_ALPHA_MIN))
                         } else {
                             a.to_string()
                         };
@@ -415,6 +449,22 @@ mod tests {
     }
 
     #[test]
+    fn mount_button_contrast_is_readable() {
+        for dark_mode in [true, false] {
+            set_dark(dark_mode);
+            for hover in [false, true] {
+                let (bg, fg) = mount_button_colors(hover);
+                assert!(
+                    contrast_ratio(bg, fg) >= 4.5,
+                    "Mount button contrast {} (dark={dark_mode} hover={hover})",
+                    contrast_ratio(bg, fg)
+                );
+            }
+        }
+        set_dark(true);
+    }
+
+    #[test]
     fn opaque_is_default_surface() {
         set_glass_mode(false);
         assert_eq!(surface_alpha(0.24), 1.0);
@@ -449,16 +499,24 @@ mod tests {
     }
 
     #[test]
-    fn css_glass_window_is_acrylic_not_transparent() {
+    fn css_glass_window_is_transparent_single_layer() {
         set_dark(true);
-        set_glass_alpha(GLASS_ALPHA_DEFAULT);
         set_glass_mode(true);
         let bg = window_bg();
-        assert!(bg.contains("rgba("), "glass window background should be rgba: {bg}");
-        assert!(!bg.contains("transparent"), "glass must not be transparent: {bg}");
-        assert_eq!(GLASS_ALPHA_DEFAULT, 0.82);
-        assert!(GLASS_ALPHA_DEFAULT <= 0.85);
-        assert!(alpha_after("entry.infinity-search") >= 0.80);
+        assert!(bg.contains("transparent"), "glass window background should contain transparent: {bg}");
+        assert!(alpha_after("entry.infinity-search") <= 0.15);
+        set_glass_mode(false);
+        assert!(alpha_after("entry.infinity-search") >= 0.5);
+        set_glass_mode(true);
+        assert!(alpha_after("menu") >= 0.92);
+        set_dark(false);
+        assert!(alpha_after("menu") >= 0.92);
+        assert_eq!(tint_alpha(), 0.12);
+        set_glass_mode(false);
+        assert_eq!(tint_alpha(), 1.0);
+        set_glass_mode(true);
+        assert_eq!(surface_alpha(0.24), GLASS_ALPHA_MIN);
+        set_dark(true);
         set_glass_mode(false);
         set_glass_alpha(GLASS_ALPHA_DEFAULT);
     }

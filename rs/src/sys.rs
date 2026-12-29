@@ -810,9 +810,108 @@ pub fn system_dark() -> bool {
 /// Apply cfg appearance/theme to the palette. Call before building CSS and
 /// whenever the user changes either setting.
 pub fn apply_appearance() {
-    crate::theme::set_glass_mode(cfg_get(|c| c.appearance == "glass"));
-    crate::theme::set_glass_alpha(cfg_get(|c| c.glass));
+    crate::theme::set_glass_mode(effective_appearance() == "glass");
+    crate::theme::set_glass_alpha(effective_glass_alpha());
     crate::theme::set_dark(system_dark());
+}
+
+pub fn parse_filemanager_glass(s: &str) -> (Option<String>, Option<f64>) {
+    let mut app = None;
+    let mut alpha = None;
+    for raw in s.lines() {
+        let line = raw.split(['#', ';']).next().unwrap_or("").trim();
+        let Some((k, v)) = line.split_once('=') else { continue };
+        let k = k.trim();
+        let v = v.trim().trim_matches(|c| c == '"' || c == '\'').trim();
+        if k.eq_ignore_ascii_case("filemanager_appearance") {
+            let val = v.to_ascii_lowercase();
+            if val == "glass" || val == "opaque" {
+                app = Some(val);
+            }
+        } else if k.eq_ignore_ascii_case("filemanager_glass_alpha") {
+            let cleaned = v.strip_suffix('%').unwrap_or(v).trim();
+            if let Ok(parsed) = cleaned.parse::<f64>() {
+                if parsed.is_finite() {
+                    let a = if parsed >= 10.0 {
+                        parsed / 100.0
+                    } else {
+                        parsed
+                    };
+                    alpha = Some(a.clamp(crate::theme::GLASS_ALPHA_MIN, crate::theme::GLASS_ALPHA_MAX));
+                }
+            }
+        }
+    }
+    (app, alpha)
+}
+
+pub fn effective_appearance() -> String {
+    if let Some(contents) = settings_conf_contents() {
+        let (app, _) = parse_filemanager_glass(&contents);
+        if let Some(app) = app {
+            return app;
+        }
+    }
+    cfg_get(|c| c.appearance.clone())
+}
+
+pub fn effective_glass_alpha() -> f64 {
+    if let Some(contents) = settings_conf_contents() {
+        let (_, alpha) = parse_filemanager_glass(&contents);
+        if let Some(alpha) = alpha {
+            return alpha;
+        }
+    }
+    cfg_get(|c| c.glass)
+}
+
+pub fn write_settings_glass(appearance: &str, alpha: f64) {
+    if let Ok(val) = std::env::var("INFINITY_SNAPSHOT") {
+        if !val.is_empty() {
+            return;
+        }
+    }
+    let app = if appearance.trim().eq_ignore_ascii_case("glass") {
+        "glass"
+    } else {
+        "opaque"
+    };
+    let al = if !alpha.is_finite() {
+        crate::theme::GLASS_ALPHA_DEFAULT
+    } else {
+        alpha.clamp(crate::theme::GLASS_ALPHA_MIN, crate::theme::GLASS_ALPHA_MAX)
+    };
+
+    let path = settings_conf_path();
+    let existing = fs::read_to_string(&path).unwrap_or_default();
+    let mut new_lines = Vec::new();
+    for raw in existing.lines() {
+        let trimmed = raw.trim();
+        let is_comment = trimmed.starts_with('#') || trimmed.starts_with(';');
+        if !is_comment {
+            if let Some((k, _)) = trimmed.split_once('=') {
+                let k = k.trim();
+                if k.eq_ignore_ascii_case("filemanager_appearance") || k.eq_ignore_ascii_case("filemanager_glass_alpha") {
+                    continue;
+                }
+            }
+        }
+        new_lines.push(raw.to_string());
+    }
+
+    new_lines.push(format!("filemanager_appearance={}", app));
+    new_lines.push(format!("filemanager_glass_alpha={:.2}", al));
+
+    let mut body = new_lines.join("\n");
+    body.push('\n');
+
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let tmp_path = path.with_extension(format!("tmp.{}", std::process::id()));
+    if fs::write(&tmp_path, body).is_ok() {
+        let _ = fs::rename(&tmp_path, &path);
+    }
 }
 
 /// All disks for the sidebar / This PC: mounted filesystems from
@@ -886,6 +985,44 @@ pub fn volume_by_id(id: &str) -> Option<gio::Volume> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn filemanager_glass_parsing() {
+        // basic
+        let res = parse_filemanager_glass("filemanager_appearance=glass\nfilemanager_glass_alpha=0.85");
+        assert_eq!(res, (Some("glass".to_string()), Some(0.85)));
+
+        // plain percent 85 and 85%
+        let res1 = parse_filemanager_glass("filemanager_appearance=glass\nfilemanager_glass_alpha=85");
+        assert_eq!(res1, (Some("glass".to_string()), Some(0.85)));
+        let res2 = parse_filemanager_glass("filemanager_appearance=glass\nfilemanager_glass_alpha=85%");
+        assert_eq!(res2, (Some("glass".to_string()), Some(0.85)));
+
+        // clamp low / high
+        let res_low = parse_filemanager_glass("filemanager_appearance=glass\nfilemanager_glass_alpha=0.10");
+        assert_eq!(res_low.1, Some(crate::theme::GLASS_ALPHA_MIN));
+        let res_high = parse_filemanager_glass("filemanager_appearance=glass\nfilemanager_glass_alpha=1.50");
+        assert_eq!(res_high.1, Some(crate::theme::GLASS_ALPHA_MAX));
+
+        // invalid ignored
+        let res_inv = parse_filemanager_glass("filemanager_appearance=bogus\nfilemanager_glass_alpha=notanumber");
+        assert_eq!(res_inv, (None, None));
+
+        // appearance-only and alpha-only asserts
+        let res_app_only = parse_filemanager_glass("filemanager_appearance=opaque");
+        assert_eq!(res_app_only, (Some("opaque".to_string()), None));
+
+        let res_alpha_only = parse_filemanager_glass("filemanager_glass_alpha=0.80");
+        assert_eq!(res_alpha_only, (None, Some(0.80)));
+
+        // formatting / comments / quotes
+        let formatted = "  # comment \n   filemanager_appearance = \"glass\" ; comment \n   filemanager_glass_alpha = '0.80%' # 80 percent ";
+        assert_eq!(parse_filemanager_glass(formatted), (Some("glass".to_string()), Some(0.80)));
+
+        // last wins
+        let multi = "filemanager_appearance=opaque\nfilemanager_glass_alpha=0.70\nfilemanager_appearance=glass\nfilemanager_glass_alpha=0.90";
+        assert_eq!(parse_filemanager_glass(multi), (Some("glass".to_string()), Some(0.90)));
+    }
 
     #[test]
     fn component_theme_dark_light_system() {
