@@ -281,7 +281,7 @@ pub fn properties(parent: Option<&gtk::Window>, paths: &[PathBuf], on_changed: O
     if single {
         grid_row(&g, &mut r, "TYPE", &value(&format!("{desc}  ·  {mime}")));
         grid_row(&g, &mut r, "SIZE", &size_lab);
-        grid_row(&g, &mut r, "LOCATION", &value(&model::parent(&path).display().to_string()));
+        grid_row(&g, &mut r, "LOCATION", &value(&model::pretty(&model::parent(&path))));
         if is_link {
             if let Ok(t) = fs::read_link(&path) {
                 grid_row(&g, &mut r, "LINK TARGET", &value(&t.display().to_string()));
@@ -293,7 +293,7 @@ pub fn properties(parent: Option<&gtk::Window>, paths: &[PathBuf], on_changed: O
         grid_row(&g, &mut r, "SIZE", &size_lab);
         let folders: std::collections::HashSet<PathBuf> = paths.iter().map(|p| model::parent(p)).collect();
         if folders.len() == 1 {
-            grid_row(&g, &mut r, "LOCATION", &value(&folders.iter().next().unwrap().display().to_string()));
+            grid_row(&g, &mut r, "LOCATION", &value(&model::pretty(folders.iter().next().unwrap())));
         }
     }
     dlg.body.pack_start(&g, false, false, 0);
