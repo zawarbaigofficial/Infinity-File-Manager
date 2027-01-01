@@ -40,7 +40,7 @@ fn round_seg(cr: &Context, x: f64, y0: f64, w: f64, y1: f64, ru: f64, rd: f64) {
 
 impl Win {
     pub fn draw_bg(&self, cr: &Context) {
-        // CSS is transparent in glass, all other surfaces <= 0.15 tints, menus >= 0.92.
+        // CSS is transparent in glass, all other surfaces <= 0.15 tints, menus >= 0.96.
         cr.set_operator(gtk::cairo::Operator::Source);
         setc(cr, GLASS, surface_alpha(glass_alpha()));
         let _ = cr.paint();
@@ -190,7 +190,7 @@ impl Win {
         s.crumb_field = Some((fx, fy, fr - fx, fh));
         let hot = matches!(hover, Some(Hit::Crumb(_) | Hit::Chev(_) | Hit::Loc | Hit::Hist));
         rrect(cr, fx + 0.5, fy + 0.5, fr - fx - 1.0, fh - 1.0, 7.0);
-        setc(cr, if glass_mode() { T1 } else { BASE }, if glass_mode() { 0.08 } else { 0.55 });
+        setc(cr, BASE, if glass_mode() { 0.85 } else { 0.55 });
         fill_p(cr);
         setc(cr, T1, if hot { 0.15 } else { 0.09 });
         cr.set_line_width(1.0);
@@ -437,7 +437,7 @@ impl Win {
                 let col = if d.pct > 0.9 { RED } else if d.pct > 0.75 { AMBER } else { IC_BLUE };
                 bar(cr, x + 64.0, y + 46.0, cw - 64.0 - 18.0, d.pct, col, 6.0);
                 let info = if d.total > 0 {
-                    format!("{} free of {}", hsize(d.free), hsize(d.total))
+                    if d.live { format!("{} free of {} · live session", hsize(d.free), hsize(d.total)) } else { format!("{} free of {}", hsize(d.free), hsize(d.total)) }
                 } else {
                     format!("{} free", hsize(d.free))
                 };
@@ -1187,7 +1187,7 @@ impl Win {
                         let col = if d.pct > 0.9 { RED } else if d.pct > 0.75 { AMBER } else { IC_BLUE };
                         bar(cr, lx + dx, y + 30.0, w - lx - dx - 20.0, d.pct, col, 4.0);
                         let info = if d.total > 0 {
-                            format!("{} free of {}", hsize(d.free), hsize(d.total))
+                            if d.live { format!("{} free of {} · live session", hsize(d.free), hsize(d.total)) } else { format!("{} free of {}", hsize(d.free), hsize(d.total)) }
                         } else {
                             format!("{} free", hsize(d.free))
                         };
@@ -1333,10 +1333,11 @@ impl Win {
         y = Win::pv_heading(pt, x, y, "Details");
         let mtime = std::fs::metadata(&t.cwd).ok().map(|m| std::os::unix::fs::MetadataExt::mtime(&m));
         let g = &t.git;
+        let live_root = s.devices.iter().any(|d| d.live);
         let rows = [
-            ("Location", Some(if t.cwd == Path::new("/") { "/".into() } else { pretty(&parent(&t.cwd)) })),
+            ("Location", Some(pretty(&t.cwd))),
             ("Contains", Some(format!("{}, {}", plural(nd, "folder"), plural(t.view.len() - nd, "file")))),
-            ("Free space", t.disk.as_ref().map(|d| format!("{} of {}", hsize(d.free), hsize(d.total)))),
+            ("Free space", t.disk.as_ref().map(|d| format!("{} of {}{}", hsize(d.free), hsize(d.total), if live_root { " (live session)" } else { "" }))),
             ("Git", g.branch.as_ref().map(|b| format!("{b}{}", if g.changed + g.new > 0 { format!(" · {} changed", g.changed + g.new) } else { " · clean".into() }))),
             ("Modified", mtime.map(model::fmt_date)),
         ];
