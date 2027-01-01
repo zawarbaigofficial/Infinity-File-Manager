@@ -965,6 +965,7 @@ pub fn devices() -> Vec<model::Device> {
             removable,
             mounted: root.is_some(),
             id,
+            live: false,
         });
     }
     out.sort_by(|a, b| {
