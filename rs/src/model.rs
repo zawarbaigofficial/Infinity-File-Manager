@@ -580,6 +580,8 @@ pub struct Device {
     pub mounted: bool,
     /// GIO volume id (uuid or unix-device) for mount actions; may be empty.
     pub id: String,
+    /// Root is the live-ISO overlay: free/total are session space, not disk.
+    pub live: bool,
 }
 
 /// Size in bytes of a block device (/dev/sda1, /dev/nvme0n1p2, …) from
@@ -596,7 +598,7 @@ pub fn read_devices() -> Vec<Device> {
     const FS: &[&str] =
         &["btrfs", "ext4", "ext3", "ext2", "xfs", "vfat", "exfat", "ntfs", "ntfs3", "fuseblk", "f2fs", "zfs", "overlay"];
     let Ok(m) = fs::read_to_string("/proc/mounts") else { return vec![] };
-    let mut best: Vec<(String, String)> = Vec::new();
+    let mut best: Vec<(String, String, String)> = Vec::new();
     for line in m.lines() {
         let mut it = line.split_whitespace();
         let (Some(dev), Some(mnt), Some(fs_)) = (it.next(), it.next(), it.next()) else { continue };
@@ -607,24 +609,25 @@ pub fn read_devices() -> Vec<Device> {
         if mnt.starts_with("/run/") && !mnt.starts_with("/run/media/") {
             continue;
         }
-        match best.iter_mut().find(|(d, _)| d == dev) {
+        match best.iter_mut().find(|(d, _, _)| d == dev) {
             Some(b) => {
                 if mnt.len() < b.1.len() {
                     b.1 = mnt;
+                    b.2 = fs_.to_string();
                 }
             }
-            None => best.push((dev.to_string(), mnt)),
+            None => best.push((dev.to_string(), mnt, fs_.to_string())),
         }
     }
     let mut out: Vec<Device> = best
         .into_iter()
-        .filter_map(|(_, mnt)| {
+        .filter_map(|(_, mnt, fs_)| {
             let p = PathBuf::from(&mnt);
             let u = disk_usage(&p)?;
             let removable = mnt.starts_with("/run/media/") || mnt.starts_with("/media/");
             Some(Device {
                 label: if mnt == "/" {
-                    "System".into()
+                    if fs_ == "overlay" { "System (Live)".into() } else { "System".into() }
                 } else if removable || mnt.starts_with("/media/") {
                     file_name(&p)
                 } else {
@@ -638,6 +641,7 @@ pub fn read_devices() -> Vec<Device> {
                 removable,
                 mounted: true,
                 id: String::new(),
+                live: mnt == "/" && fs_ == "overlay",
             })
         })
         .collect();
