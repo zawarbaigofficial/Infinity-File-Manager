@@ -16,10 +16,10 @@ const fn slot(i: u32) -> Col {
 
 /// Readable acrylic range: below the minimum the window surface and menus
 /// lose contrast in both the light and the dark palette.
-pub const GLASS_ALPHA_MIN: f64 = 0.60;
-pub const GLASS_ALPHA_MAX: f64 = 0.95;
-pub const GLASS_ALPHA_DEFAULT: f64 = 0.82;
-pub const MENU_ALPHA_MIN: f64 = 0.92;
+pub const GLASS_ALPHA_MIN: f64 = 0.85;
+pub const GLASS_ALPHA_MAX: f64 = 0.97;
+pub const GLASS_ALPHA_DEFAULT: f64 = 0.92;
+pub const MENU_ALPHA_MIN: f64 = 0.96;
 
 thread_local! {
     static DARK: Cell<bool> = const { Cell::new(true) };
@@ -248,7 +248,7 @@ entry.infinity-search selection, entry.infinity-loc selection { background-color
 .infinity-pick button.suggested-action { background: {MAUVE}; color: {BASE}; font-weight: 600; }
 .infinity-pick button.suggested-action:hover { background: {LAV}; }
 
-menu, .context-menu { background-color: {MENU@0.94}; border: 1px solid {T1@0.10}; border-radius: 10px;
+menu, .context-menu { background-color: {MENU@0.96}; border: 1px solid {T1@0.10}; border-radius: 10px;
                       padding: 5px; box-shadow: 0 4px 16px {CRUST@0.40}; }
 menu menuitem, .context-menu menuitem { color: {T1}; min-height: 30px; padding: 5px 10px; border-radius: 6px; margin: 1px 0;
                 font-family: {UICSS}; font-size: 12px; }
@@ -352,13 +352,13 @@ pub fn css() -> String {
                 BASE.hex()
             },
             "ENTRYBG" => {
-                let (r, g, b) = if glass_mode() { T1.rgb() } else { BASE.rgb() };
-                let a = if glass_mode() { 0.08 } else { 0.55 };
+                let (r, g, b) = BASE.rgb();
+                let a = if glass_mode() { 0.85 } else { 0.55 };
                 format!("rgba({},{},{},{})", (r * 255.0).round(), (g * 255.0).round(), (b * 255.0).round(), a)
             },
             "ENTRYFOCUSBG" => {
-                let (r, g, b) = if glass_mode() { MAUVE.rgb() } else { MANTLE.rgb() };
-                let a = if glass_mode() { 0.12 } else { 0.88 };
+                let (r, g, b) = if glass_mode() { BASE.rgb() } else { MANTLE.rgb() };
+                let a = if glass_mode() { 0.92 } else { 0.88 };
                 format!("rgba({},{},{},{})", (r * 255.0).round(), (g * 255.0).round(), (b * 255.0).round(), a)
             },
             _ => return None,
@@ -504,13 +504,13 @@ mod tests {
         set_glass_mode(true);
         let bg = window_bg();
         assert!(bg.contains("transparent"), "glass window background should contain transparent: {bg}");
-        assert!(alpha_after("entry.infinity-search") <= 0.15);
+        assert!(alpha_after("entry.infinity-search") >= 0.85);
         set_glass_mode(false);
         assert!(alpha_after("entry.infinity-search") >= 0.5);
         set_glass_mode(true);
-        assert!(alpha_after("menu") >= 0.92);
+        assert!(alpha_after("menu") >= 0.96);
         set_dark(false);
-        assert!(alpha_after("menu") >= 0.92);
+        assert!(alpha_after("menu") >= 0.96);
         assert_eq!(tint_alpha(), 0.12);
         set_glass_mode(false);
         assert_eq!(tint_alpha(), 1.0);
